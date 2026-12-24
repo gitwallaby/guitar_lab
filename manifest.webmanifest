@@ -1,7 +1,7 @@
 {
   "name": "guitar_lab",
   "short_name": "guitar_lab",
-  "description": "キーとスケールの音を指板で確認する(版 202612242028)",
+  "description": "キーとスケールの音を指板で確認する(版 202612250204)",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>guitar_lab 版 202612242028</title>
+<title>guitar_lab 版 202612250204</title>
 <style>
 :root{--bg:#11131f;--card:#1a1d2e;--card2:#242840;--line:#323859;--txt:#e9ecf8;--sub:#9aa3c7;--acc:#8e9cf8;
 --c-root:#ff7a59;--c-third:#4cd98a;--c-fifth:#4aa8ff;--c-seventh:#c58cff;--c-blue:#2ee6e6;--c-other:#e6e2b8}
@@ -58,13 +58,27 @@ svg .lab{fill:var(--sub);font-size:11px;text-anchor:middle;dominant-baseline:cen
 .strings{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
 .strings select{padding:8px 2px;text-align:center}
 .strings label{font-size:11px;color:var(--sub);text-align:center}
+header .btns{display:flex;gap:6px}
+header .btns button{padding:7px 9px;font-size:13px;white-space:nowrap}
+textarea{display:block;width:100%;font:inherit;font-size:15px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px;resize:vertical}
+.wide{display:block;width:100%;padding:11px}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+#findkey{margin-top:10px;background:var(--acc);border-color:var(--acc);color:#0b0d24;font-weight:700}
+#cands{margin-top:8px}
+.cand{display:grid;grid-template-columns:48px 1fr 1fr;gap:6px;align-items:center}
+.cand b{text-align:center;font-size:14px}
+.cand button{padding:10px 2px;font-size:13px}
+.off{position:fixed;left:-9999px;top:0}
 </style>
 </head>
 <body>
 <div id="app">
 <header>
   <h1>guitar_lab<span class="ver" id="ver"></span></h1>
-  <button id="gear" aria-label="設定">設定</button>
+  <div class="btns">
+    <button type="button" id="findbtn">画像から</button>
+    <button type="button" id="gear">設定</button>
+  </div>
 </header>
 
 <main id="view-main">
@@ -97,6 +111,20 @@ svg .lab{fill:var(--sub);font-size:11px;text-anchor:middle;dominant-baseline:cen
   <select id="tuning" aria-label="調弦"></select>
   <span class="f">弦ごと(6弦 → 1弦)</span>
   <div class="strings" id="strings"></div>
+</main>
+
+<main id="view-find" class="u-hide">
+  <button type="button" id="copyq" class="wide">質問文をコピー</button>
+  <textarea id="qtext" class="u-hide" rows="8" readonly aria-label="質問文"></textarea>
+  <div class="two">
+    <label><span class="f">調弦</span><select id="ftuning"></select></label>
+    <label><span class="f">カポ</span><select id="capo"></select></label>
+  </div>
+  <span class="f">貼り付け</span>
+  <textarea id="paste" rows="9" placeholder="3:2" aria-label="貼り付け欄" spellcheck="false" autocapitalize="off"></textarea>
+  <button type="button" id="findkey" class="wide">キーを調べる</button>
+  <div class="info" id="readinfo"></div>
+  <div id="cands"></div>
 </main>
 </div>
 
@@ -197,6 +225,62 @@ var Theory = (function () {
   return { SCALES: SCALES, scale: scale, notes: notes, chords: chords, rootName: rootName, mod: mod };
 })();
 
+/* ===== part:KeyFinder  貼られた「弦:フレット」からキーの候補を出す(画面を持たない) ===== */
+var KeyFinder = (function () {
+  var MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  var FIRST = 2, LAST = 3; // 最初と最後の音に足す重み
+  var QUESTION = [
+    "添付した画像はギターの tab 譜です。書かれている音を、左から右、上の段から下の段の順に、すべて書き出してください。",
+    "形式は1行に1音で「弦番号:フレット番号」だけです(例 3:2)。",
+    "弦番号は 1(いちばん細い弦。tab 譜のいちばん上の線)から 6(いちばん太い弦。いちばん下の線)です。",
+    "フレット番号は譜面の数字のままにしてください(カポや調弦の計算はしない)。",
+    "同時に鳴らす音も1音ずつ別の行にしてください。同じ音の繰り返しは回数ぶん書いてください。弾かない弦(x)は書かないでください。",
+    "判断や感想、説明、キーの推測は書かず、番号の行だけを返してください。"
+  ].join("\n");
+
+  // 「弦:フレット」だけでできた行を読む。ほかの文字が混じる行は数えるだけで使わない
+  function parse(text) {
+    var notes = [], read = 0, skipped = 0;
+    String(text).split(/\r?\n/).forEach(function (line) {
+      var t = line.normalize("NFKC").replace(/`/g, "").trim();
+      if (!t) return;
+      t = t.replace(/^(?:[-*•・]|\d+[.)](?=\s))\s*/, "");
+      var found = /^(?:[1-6]\s*:\s*\d{1,2}(?:[\s,、;\/]+|$))+$/.test(t) ? t.match(/[1-6]\s*:\s*\d{1,2}/g) : [];
+      var list = found.map(function (x) { var a = x.split(":"); return { string: +a[0], fret: +a[1] }; });
+      if (!list.length || list.some(function (n) { return n.fret > 24; })) { skipped++; return; }
+      read++;
+      notes = notes.concat(list);
+    });
+    return { notes: notes, read: read, skipped: skipped };
+  }
+  // tuning は [6弦..1弦] の音番号
+  function pitches(notes, tuning, capo) {
+    return notes.map(function (n) { return (tuning[6 - n.string] + capo + n.fret) % 12; });
+  }
+  // 同じ音を使うメジャーとマイナーを1組にして、収まる割合が高い順に3組。同じ割合なら主音・3度・5度が多い組が先
+  function rank(pcs) {
+    if (!pcs.length) return [];
+    var w = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], total = 0;
+    pcs.forEach(function (pc, i) {
+      var v = 1 + (i === 0 ? FIRST : 0) + (i === pcs.length - 1 ? LAST : 0);
+      w[pc] += v; total += v;
+    });
+    function key(root, scale) {
+      var third = scale === "major" ? 4 : 3;
+      return { root: root, scale: scale, score: 2 * w[root] + w[(root + third) % 12] + w[(root + 7) % 12] };
+    }
+    var groups = [];
+    for (var r = 0; r < 12; r++) {
+      var hit = MAJOR.reduce(function (a, s) { return a + w[(r + s) % 12]; }, 0);
+      var keys = [key(r, "major"), key((r + 9) % 12, "minor")].sort(function (a, b) { return b.score - a.score; });
+      groups.push({ hit: hit, percent: Math.floor(hit * 100 / total), keys: keys });
+    }
+    groups.sort(function (a, b) { return b.hit - a.hit || b.keys[0].score - a.keys[0].score || b.keys[1].score - a.keys[1].score; });
+    return groups.slice(0, 3);
+  }
+  return { QUESTION: QUESTION, parse: parse, pitches: pitches, rank: rank };
+})();
+
 /* ===== part:Store  この端末に覚えておく設定 ===== */
 var Store = (function () {
   var KEY = "gl_data_v1";
@@ -285,7 +369,7 @@ var Fretboard = (function () {
 
 /* ===== アプリ本体 ===== */
 (function () {
-  var VER = "202612242028";
+  var VER = "202612250204";
   var S = Store.load();
   var chordAt = -1, sel = null;
   var $ = function (id) { return document.getElementById(id); };
@@ -349,13 +433,17 @@ var Fretboard = (function () {
     }).join("");
   }
 
-  function renderSettings() {
-    Seg.mount($("orientseg"), [["h", "横"], ["v", "縦"]], S.orient, function (v) { S.orient = v; commit(); renderSettings(); });
+  function tuningOptions() {
     var now = -1;
     TUNINGS.forEach(function (t, i) { if (t[1].join() === S.tuning.join()) now = i; });
     var items = TUNINGS.map(function (t, i) { return [i, t[0]]; });
     if (now < 0) items.push([-1, "自分で選んだ調弦"]);
-    $("tuning").innerHTML = opts(items, now);
+    return opts(items, now);
+  }
+
+  function renderSettings() {
+    Seg.mount($("orientseg"), [["h", "横"], ["v", "縦"]], S.orient, function (v) { S.orient = v; commit(); renderSettings(); });
+    $("tuning").innerHTML = tuningOptions();
     var names = Fretboard.NAMES.map(function (n, i) { return [i, n]; });
     $("strings").innerHTML = S.tuning.map(function (pc, s) {
       return "<label>" + (6 - s) + '弦<select data-s="' + s + '">' + opts(names, pc) + "</select></label>";
@@ -387,14 +475,83 @@ var Fretboard = (function () {
   $("strings").onchange = function (e) {
     S.tuning[+e.target.getAttribute("data-s")] = +e.target.value; sel = null; commit(); renderSettings();
   };
-  $("gear").onclick = function () {
-    var open = $("view-set").classList.contains("u-hide");
-    $("view-set").classList.toggle("u-hide", !open);
-    $("view-main").classList.toggle("u-hide", open);
-    this.textContent = open ? "戻る" : "設定";
-    this.setAttribute("aria-label", this.textContent);
-    if (open) renderSettings();
+  /* 画像からキーを調べる画面。カポと貼り付けた内容は覚えない */
+  var capo = 0, found = false;
+  function clearFound() { found = false; $("cands").innerHTML = ""; $("readinfo").textContent = ""; }
+  function find() {
+    var r = KeyFinder.parse($("paste").value);
+    found = true;
+    $("readinfo").textContent = "読めた行 " + r.read + (r.skipped ? "(読めない行 " + r.skipped + ")" : "");
+    $("cands").innerHTML = KeyFinder.rank(KeyFinder.pitches(r.notes, S.tuning, capo)).map(function (g) {
+      return '<div class="card cand"><b>' + g.percent + "%</b>" + g.keys.map(function (k) {
+        return '<button type="button" data-root="' + k.root + '" data-scale="' + k.scale + '">' + Theory.rootName(k.root, k.scale) + (k.scale === "major" ? "メジャー" : "マイナー") + "</button>";
+      }).join("") + "</div>";
+    }).join("");
+  }
+  function renderFind() {
+    $("ftuning").innerHTML = tuningOptions();
+    var frets = [[0, "なし"]];
+    for (var f = 1; f <= 11; f++) frets.push([f, f + "フレット"]);
+    $("capo").innerHTML = opts(frets, capo);
+    if (found) find();
+  }
+
+  var view = "main";
+  function show(name) {
+    view = name;
+    ["main", "set", "find"].forEach(function (v) { $("view-" + v).classList.toggle("u-hide", v !== name); });
+    $("gear").textContent = name === "set" ? "戻る" : "設定";
+    $("findbtn").textContent = name === "find" ? "戻る" : "画像から";
+    if (name === "set") renderSettings();
+    if (name === "find") renderFind();
     window.scrollTo(0, 0);
+  }
+  $("gear").onclick = function () { show(view === "set" ? "main" : "set"); };
+  $("findbtn").onclick = function () { show(view === "find" ? "main" : "find"); };
+
+  function oldCopy(text) {
+    var a = document.createElement("textarea"), ok = false;
+    a.value = text; a.className = "off";
+    document.body.appendChild(a);
+    a.select();
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    a.remove();
+    return ok ? Promise.resolve() : Promise.reject(new Error("copy"));
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(function () { return oldCopy(text); });
+    return oldCopy(text);
+  }
+  var copyTimer = 0;
+  $("copyq").onclick = function () {
+    var b = this;
+    copyText(KeyFinder.QUESTION).then(function () {
+      $("qtext").classList.add("u-hide");
+      b.textContent = "コピーしました";
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () { b.textContent = "質問文をコピー"; }, 1500);
+    }, function () {
+      // コピーできない端末では、質問文を出して選んだ状態にする
+      b.textContent = "コピーできませんでした";
+      var q = $("qtext");
+      q.value = KeyFinder.QUESTION;
+      q.classList.remove("u-hide");
+      q.select();
+    });
+  };
+  $("ftuning").onchange = function () {
+    var t = TUNINGS[+this.value];
+    if (t) { S.tuning = t[1].slice(); sel = null; commit(); renderFind(); }
+  };
+  $("capo").onchange = function () { capo = +this.value; if (found) find(); };
+  $("paste").oninput = clearFound;
+  $("findkey").onclick = find;
+  $("cands").onclick = function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    S.root = +b.getAttribute("data-root"); S.scale = b.getAttribute("data-scale"); chordAt = -1; sel = null;
+    commit();
+    show("main");
   };
 
   document.getElementById("ver").textContent = "版 " + VER;
