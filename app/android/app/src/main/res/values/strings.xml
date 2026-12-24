@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">guitar_lab</string>
+    <string name="title_activity_main">guitar_lab</string>
+    <string name="package_name">com.gitwallaby.guitarlab</string>
+    <string name="custom_url_scheme">com.gitwallaby.guitarlab</string>
+</resources>

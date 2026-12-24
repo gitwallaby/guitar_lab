@@ -1,0 +1,9 @@
+# 譜面や画像は公開の場所に置かない
+*.gp*
+*.pdf
+*.jpg
+*.jpeg
+*.apk
+*.p12
+*.jks
+*.keystore

@@ -1,0 +1,7 @@
+{
+  "appId": "com.gitwallaby.guitarlab",
+  "appName": "guitar_lab",
+  "webDir": "www",
+  "backgroundColor": "#11131f",
+  "plugins": { "SystemBars": { "style": "DARK" } }
+}

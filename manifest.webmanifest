@@ -1,0 +1,16 @@
+{
+  "name": "guitar_lab",
+  "short_name": "guitar_lab",
+  "description": "キーとスケールの音を指板で確認する(版 202612242028)",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#11131f",
+  "theme_color": "#11131f",
+  "lang": "ja",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
