@@ -63,7 +63,7 @@ svg .lab{fill:var(--sub);font-size:11px;text-anchor:middle;dominant-baseline:cen
 <body>
 <div id="app">
 <header>
-  <h1>guitar_lab<span class="ver">版 202612242028</span></h1>
+  <h1>guitar_lab<span class="ver" id="ver"></span></h1>
   <button id="gear" aria-label="設定">設定</button>
 </header>
 
@@ -285,6 +285,7 @@ var Fretboard = (function () {
 
 /* ===== アプリ本体 ===== */
 (function () {
+  var VER = "202612242028";
   var S = Store.load();
   var chordAt = -1, sel = null;
   var $ = function (id) { return document.getElementById(id); };
@@ -396,6 +397,7 @@ var Fretboard = (function () {
     window.scrollTo(0, 0);
   };
 
+  document.getElementById("ver").textContent = "版 " + VER;
   render();
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if ("serviceWorker" in navigator && !native) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
