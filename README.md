@@ -1,11 +1,11 @@
-# guitar_lab(版 202612251716)
+# guitar_lab(版 202612252235)
 
-キー・スケール・コード進行を、指板の図と音で確かめるアプリ。tab 譜を貼ると、キー・小節ごとのコード・進行の名前・読みどころが出る。
+キー・スケール・コード進行を、指板の図と音で確かめるアプリ。tab 譜を貼ると、キー・小節ごとのコード・進行の名前・読みどころが出る。弾いている弦とフレットを、コード内とスケール内の度数で見られる。譜面は「曲の名前・小節の範囲」で部分ごとに保存し、まとめて1曲にできる。
 
 - 公開ページ: https://gitwallaby.github.io/guitar_lab/
 - Android アプリ: Actions の「APKを作る」→ Run workflow。固定の鍵(Secrets の GL_KEYSTORE_B64 / GL_KEYSTORE_PASSWORD)があると Releases に付く。パッケージ名 com.gitwallaby.guitarlab
 - 中身は index.html の1枚(外部の部品なし)。`/* ===== part:名前 ===== */` の見出しで部品に分けてある
-  - 画面を持たない: Theory(音)・Chord(コード1つ)・Harmony(キーの中での番号・働き・使える音)・Guitar(弦の高さ・弾く位置・押さえ方)・TabReader(譜面の読み取り)・KeyFinder(キー候補と理由)・Progressions(よくある進行)・ChordFinder(音からコードをさがす)・Song(1曲の分析)・Points(読みどころ)・Store(端末内の gl_data_v1 と gl_songs_v1)・State
+  - 画面を持たない: Theory(音)・Chord(コード1つ)・Harmony(キーの中での番号・働き・使える音)・Guitar(弦の高さ・弾く位置・押さえ方)・TabReader(譜面の読み取り)・KeyFinder(キー候補と理由)・Progressions(よくある進行)・ChordFinder(音からコードをさがす)・Song(1曲の分析・部分をつなぐ)・Played(弾いている音の度数)・Points(読みどころ)・Store(端末内の gl_data_v1 と gl_songs_v1(曲は最大200件。部分は name・from・to を持つ))・State
   - 音: Sound(弦の音を計算で作る)・Player(順に鳴らす)・Jam(鳴らしながら指板に出す)
   - 共通の道具: Theme・Ui・Btn(ボタンは全部ここで作る)・Seg・Tunings・Clip
   - 画面: Fretboard・Stage(上の指板)・Transport(下の大きなボタンと速さ)・ScaleView・ChordView・SongView・Circle・TheoryView・SettingsView・Nav
