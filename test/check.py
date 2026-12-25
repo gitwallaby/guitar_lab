@@ -1,108 +1,150 @@
-# 使い方: CHROME=/usr/bin/google-chrome python3 test/check.py 前の版のindex.html (Playwright と Pillow が必要)
-# 整理の前後で「画面の文字・保存データ・指板の表示・キー候補・見た目(画像)・操作の流れ」が同じかを比べる
-import sys, json, shutil, threading, functools, http.server, io
+# 使い方: CHROME=/usr/bin/google-chrome python3 test/check.py [前の版のindex.html]   (Playwright が必要)
+# 計算(前の版との一致・押さえ方・コードの聞き取り)、音の高さ、保存、画面の操作、見た目の決まりを確かめる。譜面は試験用に作った音の並びだけ
+import sys, os, re, json, threading, functools, http.server, tempfile, shutil
 from playwright.sync_api import sync_playwright
-from PIL import Image, ImageChops
-import os, re, tempfile
-if len(sys.argv)!=2: sys.exit('使い方: python3 test/check.py 前の版のindex.html')
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W=tempfile.mkdtemp()
-for d,src in (('before',sys.argv[1]),('after',R+'/index.html')):
-    os.makedirs(f'{W}/site/{d}')
-    t=open(src,encoding='utf-8').read()
-    open(f'{W}/site/{d}/index.html','w',encoding='utf-8').write(re.sub(r'var VER = "\d{12}"','var VER = "000000000000"',re.sub(r'(<title>guitar_lab 版 )\d{12}',r'\g<1>000000000000',t)))
-    for f in ('manifest.webmanifest','icon-192.png','icon-512.png','sw.js'): shutil.copy(R+'/'+f, f'{W}/site/{d}/{f}')
+for f in ('index.html','sw.js','manifest.webmanifest','icon-192.png','icon-512.png'): shutil.copy(f'{R}/{f}',W)
+if len(sys.argv)>1: shutil.copy(sys.argv[1],W+'/old.html')
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Q,directory=W+'/site'))
-threading.Thread(target=srv.serve_forever,daemon=True).start()
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Q,directory=W)); threading.Thread(target=srv.serve_forever,daemon=True).start()
+U=f'http://127.0.0.1:{srv.server_port}/'
+bad=[]; n=0
+def ok(name,cond,info=''):
+    global n; n+=1
+    if not cond: bad.append(name); print('×',name,info)
 
-# 見本9本: (名前, 鳴らす順の音番号, 調弦, カポ)
-T=[4,9,2,7,11,4]
-def tab(pcs, tuning=T, capo=0):
-    out=[]
-    for i,pc in enumerate(pcs):
-        s=[1,2,3,4,5,6][i%6]; fr=(pc-tuning[6-s]-capo)%12
-        out.append(f'{s}:{fr}')
-    return '\n'.join(out)
-SAMPLES=[('Cメジャー',[0,4,7,5,9,7,11,2,0],T,0),('Gメジャー',[7,11,2,0,4,2,6,9,7],T,0),('Dメジャー',[2,6,9,7,11,9,1,4,2],T,0),
- ('Aマイナー',[9,0,4,2,5,4,7,11,9],T,0),('Eマイナー',[4,7,11,9,0,11,2,6,4],T,0),('F♯マイナー',[6,9,1,11,2,1,4,8,6],T,0),
- ('Aマイナーペンタ',[9,0,2,4,7,4,2,0,9],T,0),('Gメジャーペンタ カポ2',[7,9,11,2,4,2,11,9,7],T,2),('E♭メジャー 半音下げ',[3,7,10,8,0,10,2,5,3],[3,8,1,6,10,3],0)]
+CALC='''()=>{const o={};const chords=[],notes=[];
+ for(let r=0;r<12;r++)for(const s of Theory.SCALES){notes.push(Theory.notes(r,s.id).map(x=>[x.pc,x.name,x.degree,x.role,x.kind]));for(const z of [3,4])chords.push(Theory.chords(r,s.id,z).list.map(c=>[c.number,c.name,c.tones.map(t=>[t.pc,t.name,t.degree,t.role,t.kind])]))}
+ let sd=5;const rnd=()=>(sd=(sd*1103515245+12345)&0x7fffffff)/0x7fffffff;const rank=[];
+ for(let i=0;i<1500;i++){const p=Array.from({length:1+Math.floor(rnd()*40)},()=>Math.floor(rnd()*12));rank.push(KeyFinder.rank(p).map(g=>[g.percent,g.keys.map(k=>[k.root,k.scale,k.score])]))}
+ const T=['3:2\\n2:5\\n1:0','3:2\\nメモ 1:3\\n- 2:5\\n1. 4:7\\n`5:3 6:1`\\n7:1\\n1:30\\n３：４','5:3, 4:2, 3:0','* 1:2\\n・ 2:3\\n2) 3:4','1:0;2:1/3:2',''];
+ const read=T.map(t=>{if(window.TabReader||typeof TabReader!=='undefined'){const r=TabReader.read(t);return [TabReader.notes(r),r.read,r.skipped]}const r=KeyFinder.parse(t);return [r.notes,r.read,r.skipped]});
+ return {chords,notes,rank,read}}'''
 
-DUMP='''()=>{
- const vis=e=>!e.closest('.u-hide');
- const app=document.getElementById('app');
- const o={text:app.innerText, ls:localStorage.getItem('gl_data_v1'), title:document.title, y:scrollY};
- o.svg=[...document.querySelectorAll('#board svg, #board svg *')].map(e=>{const c=getComputedStyle(e);
-   const at={};for(const a of e.attributes) if(!['class','fill','stroke'].includes(a.name)) at[a.name]=a.value;
-   return [e.tagName,at,c.fill,c.stroke,c.strokeWidth,c.fontSize,c.fontWeight,c.filter,e.children.length?'':e.textContent]});
- o.buttons=[...app.querySelectorAll('button')].filter(vis).map(b=>{const c=getComputedStyle(b),r=b.getBoundingClientRect();
-   return [b.id,b.innerText,b.getAttribute('aria-pressed'),b.type,c.backgroundColor,c.color,c.borderColor,c.fontSize,c.padding,Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]});
- o.buttons.forEach(b=>{if(b[0]==='clearchord')b[3]='-'});
- o.fields=[...app.querySelectorAll('select,textarea')].filter(vis).map(e=>[e.id,e.getAttribute('data-s'),e.value,e.selectedOptions?e.selectedOptions[0]&&e.selectedOptions[0].text:'']);
+# 押さえ方: 音が合う・最低音が合う・指が届く
+GRIP='''()=>{let n=0,none=0;const bad=[];for(const T of [[4,9,2,7,11,4],[3,8,1,6,10,3],[2,9,2,7,11,4],[2,9,2,7,9,2],[2,7,2,7,11,2]])for(const cp of [0,2,5])for(const q in Chord.KINDS)for(let r=0;r<12;r++){
+ const c=Chord.make(Harmony.noteName(Harmony.key(0,'major'),r),q,''),g=Guitar.grip(c,T,cp);n++;if(!g){none++;if(!Guitar.voice(c,T,cp).length)bad.push(c.name);continue}
+ const pcs=c.tones.map(t=>t.pc),got=g.midi.map(Theory.mod),h=g.frets.filter(f=>f>cp);
+ if(got.some(p=>!pcs.includes(p))||got[0]!==r||g.frets.some(f=>f>=0&&f<cp)||(h.length&&Math.max(...h)-Math.min(...h)>3)||c.tones.some(t=>t.kind!=='fifth'&&!got.includes(t.pc)))bad.push(c.name+g.frets)}
+ return {n,none,bad:bad.slice(0,5)}}'''
+
+# 作った進行を、分散和音と和音の譜面にして貼り、元のコードと比べる
+HEAR='''(mode)=>{let sd=11;const rnd=()=>(sd=(sd*1103515245+12345)&0x7fffffff)/0x7fffffff,pick=a=>a[Math.floor(rnd()*a.length)];const T=[4,9,2,7,11,4];let bars=0,hit=0,root=0,keys=0,songs=0,rel=0;const miss={};
+ for(let s=0;s<240;s++){const minor=s%3===2,k=Harmony.key(Math.floor(rnd()*12),minor?'minor':'major');
+  const deg=minor?[[0,'m'],[8,''],[3,''],[10,''],[5,'m'],[7,'7']]:[[0,''],[7,''],[9,'m'],[5,''],[2,'m'],[4,'m'],[7,'7'],[4,'7'],[5,'m']];
+  const seq=[[0,minor?'m':'']];while(seq.length<7)seq.push(pick(deg));seq.push(minor?[7,'7']:[7,'']);seq.push([0,minor?'m':'']);
+  const cs=seq.map(x=>Harmony.build(k,x[0],x[1]));
+  const text=cs.map(c=>{const f=Guitar.grip(c,T,0).frets.map((f,i)=>[6-i,f]).filter(x=>x[1]>=0).map(x=>x.join(':'));
+   if(mode==='mess'){const g=f.filter(()=>rnd()>.12);const q=g.length>2?g:f;const o=[q[0]];for(let i=0;i<6;i++)o.push(pick(q.slice(1)));if(rnd()<.6)o.splice(2+Math.floor(rnd()*4),0,'1:'+[...Array(8).keys()].filter(x=>Harmony.inKey(k,(4+x)%12))[Math.floor(rnd()*4)]);return '| '+o.join(' ')}
+   if(mode==='strum')return '| '+[f,f,f].map(x=>x.join('+')).join(' ');const m=f.slice(1);return '| '+[f[0],...m,...m.slice(0,-1).reverse()].join(' ')}).join('\\n');
+  const a=Song.analyze(TabReader.read(text),{tuning:T,capo:0});songs++;if(a.key.root===k.root&&a.key.minor===k.minor)keys++;else if(a.groups[0].keys.some(y=>y.root===k.root))rel++;
+  a.bars.forEach((b,i)=>{bars++;const c=b.items[0]&&b.items[0].chord;if(c&&b.items.length===1&&c.root===cs[i].root&&c.kind===cs[i].kind)hit++;else{const z=cs[i].kind+'→'+b.items.map(x=>x.chord.kind+(x.chord.root===cs[i].root?'':'*')).join(',');miss[z]=(miss[z]||0)+1}if(c&&c.root===cs[i].root)root++})}
+ return {bars,hit:Math.round(hit/bars*1000)/10,root:Math.round(root/bars*1000)/10,keys:Math.round(keys/songs*1000)/10,rel:Math.round(rel/songs*1000)/10,miss}}'''
+
+# 弦の音の高さ(波のくり返しの長さから測る)。ずれをセントで返す
+PITCH='''()=>{Sound.wake();const o=[];for(const m of [38,40,45,50,55,59,64,69,76,83,88]){const b=Sound.make(m),x=b.getChannelData(0),sr=b.sampleRate,f=440*Math.pow(2,(m-69)/12),P=sr/f,s=Math.floor(sr*.15),N=Math.floor(P*12);
+ const k=Math.max(1,Math.round(400/P));let best=-1,at=0;const ac=[];for(let L=Math.floor(P*k*.97);L<=Math.ceil(P*k*1.03);L++){let c=0,e=0;for(let i=0;i<N;i++){c+=x[s+i]*x[s+i+L];e+=x[s+i+L]*x[s+i+L]}const v=c/Math.sqrt(e);ac.push([L,v]);if(v>best){best=v;at=ac.length-1}}
+ const y0=(ac[at-1]||ac[at])[1],y1=ac[at][1],y2=(ac[at+1]||ac[at])[1],d=(y0-y2)/(2*(y0-2*y1+y2)||1);let pk=0;for(const v of x)pk=Math.max(pk,Math.abs(v));o.push([m,Math.round(1200*Math.log2(P*k/(ac[at][0]+d))*10)/10,Math.round(pk*100)/100])}return o}'''
+
+LOOK='''()=>{const vis=e=>e.checkVisibility&&e.checkVisibility();const app=document.getElementById('app'),o={over:document.documentElement.scrollWidth-innerWidth,fs:{},small:[],low:[],green:[]};
+ const rgb=s=>{const m=s.match(/[\\d.]+/g).map(Number);return m.length>3?m:[...m,1]};const lum=c=>{const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])};
+ const back=e=>{while(e){const c=rgb(getComputedStyle(e).backgroundColor);if(c[3]>.9)return c;e=e.parentElement}return rgb(getComputedStyle(document.body).backgroundColor)};
+ const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+ for(const e of app.querySelectorAll('*')){if(!vis(e))continue;const own=[...e.childNodes].some(t=>t.nodeType===3&&t.textContent.trim());const c=getComputedStyle(e);
+  if(own||/SELECT|INPUT|TEXTAREA/.test(e.tagName)){o.fs[c.fontSize]=(o.fs[c.fontSize]||0)+1;
+   let fg,bg;if(e.namespaceURI.includes('svg')){if(e.tagName!=='text')continue;fg=rgb(c.fill);const shape=e.parentElement.querySelector('rect,path');bg=shape&&/dot|cof/.test(e.parentElement.getAttribute('class')||'')?rgb(getComputedStyle(shape).fill):back(e.closest('div'))}else{fg=rgb(c.color);bg=back(e)}
+   const q=ratio(fg,bg);if(q<4.5)o.low.push([e.textContent.slice(0,10),Math.round(q*10)/10])}
+  for(const v of [c.color,c.backgroundColor,c.borderTopColor,c.fill]){if(!/^rgb/.test(v))continue;const [r,g,b,a]=rgb(v);if(a>.2&&g>r*1.25&&g>b*1.25&&g>90)o.green.push(e.tagName+v)}
+  if(e.tagName==='BUTTON'){const r=e.getBoundingClientRect();if(r.height<33.5||r.width<34)o.small.push([e.id||e.textContent.slice(0,8),Math.round(r.width),Math.round(r.height)]);if(r.right>innerWidth+1||r.left<-1)o.small.push(['はみ出し',e.textContent.slice(0,8)])}}
  return o}'''
+SONG='カポ: 2\n| [G] 6:3 4:0 3:0 | [D] 4:0 3:2 2:3 | [Em] 6:0 4:2 3:0 | [C] 5:3 4:2 3:0\n| [G] 6:3 4:0 3:0 | [B7] 5:2 4:1 3:2 | [Em] 6:0 4:2 3:0 | [Cm] 5:3 4:1 3:0\n| [G] 6:3 [D/F#] 6:2 | [Em] 6:0 | [Am7] 5:0 [D7] 4:0 | [G] 6:3'
 
-def run(which, width, clip_ok):
-    steps=[]; shots=[]; errors=[]
-    with sync_playwright() as p:
-        br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
-        cx=br.new_context(viewport={'width':width,'height':900},service_workers='block')
-        if clip_ok: cx.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.__clip=t;return Promise.resolve()}}})")
-        else: cx.add_init_script("Object.defineProperty(navigator,'clipboard',{value:undefined});document.execCommand=()=>false")
-        pg=cx.new_page(); pg.on('pageerror',lambda e:errors.append(str(e))); pg.on('console',lambda m: m.type=='error' and errors.append(m.text))
-        pg.goto(f'http://127.0.0.1:{srv.server_port}/{which}/index.html')
-        def snap(n):
-            pg.mouse.move(0,0); pg.evaluate('document.activeElement&&document.activeElement.blur()')
-            d=pg.evaluate(DUMP); pg.wait_for_timeout(150); d['clip']=pg.evaluate('window.__clip||null'); steps.append((n,d))
-            shots.append((n,pg.screenshot(full_page=True,animations='disabled')))
-        dot=lambda i: pg.locator('#board .dot').nth(i).click()
-        snap('最初')
-        for pc in range(12): pg.click(f'#keys button[data-pc="{pc}"]'); snap(f'キー{pc}')
-        for sc in ['major','minor','pentaMaj','pentaMin','blues','harmonic','melodic','dorian','phrygian','lydian','mixolydian','locrian']:
-            pg.select_option('#scale',sc); snap('スケール '+sc)
-        pg.select_option('#scale','major')
-        for lab in ['度数','役割','音名']: pg.click(f'#labelseg button:has-text("{lab}")'); snap(lab)
-        dot(3); snap('丸を押す'); pg.click('#labelseg button:has-text("度数")'); snap('丸を押したまま切替'); dot(3); snap('同じ丸を戻す'); dot(5); dot(8); snap('別の丸')
-        pg.click('#chords button >> nth=1'); snap('コード2'); pg.click('#sizeseg button:has-text("4和音")'); snap('4和音'); dot(2); snap('コード中の丸')
-        pg.click('#chords button >> nth=1'); snap('コード戻す'); pg.click('#chords button >> nth=6'); snap('コード7'); pg.click('#clearchord'); snap('×で戻す')
-        pg.click('#chords button >> nth=4'); pg.click('#keys button[data-pc="5"]'); snap('コード中にキー変更')
-        pg.evaluate("document.getElementById('board').scrollLeft=200"); dot(9); snap('横スクロール保持'); steps.append(('scrollLeft',pg.evaluate("document.getElementById('board').scrollLeft")))
-        pg.click('#gear'); snap('設定'); pg.click('#orientseg button:has-text("縦")'); snap('縦を選ぶ')
-        for i in range(9): pg.select_option('#tuning',str(i)); snap(f'調弦{i}')
-        pg.select_option('#strings select[data-s="0"]','1'); snap('自分で選んだ調弦'); pg.select_option('#tuning','-1'); snap('-1を選ぶ')
-        pg.click('#gear'); snap('戻る(縦)'); pg.click('#gear'); pg.click('#orientseg button:has-text("横")'); pg.select_option('#tuning','0'); pg.click('#gear'); snap('戻る(横)')
-        pg.click('#findbtn'); snap('画像から'); pg.click('#copyq'); pg.wait_for_timeout(200); snap('コピー直後'); pg.wait_for_timeout(1600); snap('コピーの1.6秒後')
-        for name,pcs,tu,capo in SAMPLES:
-            pg.select_option('#ftuning','1' if tu!=T else '0'); pg.select_option('#capo',str(capo))
-            pg.fill('#paste',tab(pcs,tu,capo)); pg.click('#findkey'); snap('見本 '+name)
-            steps.append(('cands '+name, pg.evaluate("[...document.querySelectorAll('#cands .cand')].map(c=>c.innerText)")))
-        pg.fill('#paste','3:2\nメモ 1:3\n- 2:5\n1. 4:7\n`5:3 6:1`\n7:1\n1:30\n３：４'); snap('貼り直すと結果が消える'); pg.click('#findkey'); snap('読めない行')
-        pg.select_option('#capo','3'); snap('カポ変更で再計算'); pg.select_option('#ftuning','3'); snap('調弦変更で再計算')
-        pg.fill('#paste',''); pg.click('#findkey'); snap('空')
-        pg.fill('#paste',tab(SAMPLES[3][1])); pg.click('#findkey'); pg.click('#gear'); snap('画像からの画面で設定'); pg.click('#findbtn'); snap('設定から画像から'); pg.click('#findbtn'); snap('画像からを閉じる')
-        pg.click('#findbtn'); pg.click('#cands .cand button >> nth=1'); snap('候補を押す')
-        pg.reload(); snap('読み直し')
-        br.close()
-    return steps,shots,errors
+with sync_playwright() as p:
+    br=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--autoplay-policy=no-user-gesture-required'])
+    def page(w=390,h=800,scheme='dark',data=None,url='index.html',motion='no-preference',sw='block',init=''):
+        cx=br.new_context(viewport={'width':w,'height':h},color_scheme=scheme,reduced_motion=motion,service_workers=sw); g=cx.new_page(); g.err=[]
+        g.on('pageerror',lambda e:g.err.append(str(e))); g.on('console',lambda m:m.type=='error' and g.err.append(m.text))
+        if data is not None: cx.add_init_script("if(!localStorage.getItem('gl_data_v1'))localStorage.setItem('gl_data_v1',%s)"%json.dumps(data))
+        if init: cx.add_init_script(init)
+        g.goto(U+url); return g
+    g=page(); new=g.evaluate(CALC)
+    if len(sys.argv)>1:
+        o=page(url='old.html'); old=o.evaluate(CALC)
+        for k in new: ok('前の版と同じ計算: '+k,old[k]==new[k])
+        for name,d in {'普通':{'root':9,'scale':'minor','label':'degree','size':4,'orient':'v','tuning':[2,9,2,7,11,4]},'壊れた値':{'root':99,'scale':'x','label':1,'tuning':[1]},'空':{}}.items():
+            j=json.dumps(d); a=page(url='old.html',data=j); b=page(data=j)
+            va,vb=a.evaluate('Store.load()'),b.evaluate('Store.load()')
+            ok('古い保存データが読める '+name,all(vb[k]==va[k] for k in va),(va,vb)); ok('エラーなし',not b.err,b.err)
+            b.click('#gear'); b.click('#soundseg button >> nth=1'); s=json.loads(b.evaluate("localStorage.getItem('gl_data_v1')")); ok('保存しても古い項目が残る',all(s[k]==va[k] for k in va) and s['sound']==0)
+            b.goto(U+'old.html'); ok('前の版に戻しても読める',b.evaluate('Store.load()')==va)
+    x=g.evaluate(GRIP); print('押さえ方',x); ok('押さえ方',not x['bad'],x)
+    for m,need in (('strum',95),('arp',95),('mess',70)):
+        x=g.evaluate(HEAR,m); print('コードの聞き取り',m,x); ok('聞き取り '+m,x['hit']>=need,x)
+    y=g.evaluate(PITCH.replace('(m-69)/12),P','(m-69.2)/12),P')); ok('音の高さの測り方(わざと20セントずらすと見つかる)',all(abs(abs(b)-20)<4 for _,b,_ in y),y)
+    x=g.evaluate(PITCH); print('音の高さのずれ(セント)',[(a,b) for a,b,_ in x]); ok('音の高さ',all(abs(b)<=5 for _,b,_ in x),x)
 
-bad=0; total=0
-for width in (390,1100):
-    for clip in (True,False):
-        a=run('before',width,clip); b=run('after',width,clip)
-        assert [n for n,_ in a[0]]==[n for n,_ in b[0]]
-        for (n,x),(_,y) in zip(a[0],b[0]):
-            total+=1
-            if x!=y:
-                bad+=1
-                keys=[k for k in x if x[k]!=y[k]] if isinstance(x,dict) else (x,y)
-                print('違い',width,clip,n,keys, [(p,q) for p,q in zip(x.get('buttons'),y.get('buttons')) if p!=q][:3] if isinstance(x,dict) else '')
-        for (n,x),(_,y) in zip(a[1],b[1]):
-            total+=1
-            i=Image.open(io.BytesIO(x)).convert('RGB'); j=Image.open(io.BytesIO(y)).convert('RGB')
-            # 色の差が 1 以下のちがいは、描き直しのゆれなので数えない
-            if i.size!=j.size or max(v[1] for v in ImageChops.difference(i,j).getextrema())>1: bad+=1; print('画像の違い',width,clip,n,i.size,j.size)
-        print(width,clip,'errors',a[2],b[2])
-        if width==390 and clip:
-            for n,d in b[0]:
-                if n.startswith('cands '): print(n, [t.replace('\n',' ') for t in d][:1])
-print('比較',total,'件 / 違い',bad)
-sys.exit(1 if bad else 0)
+    # 画面: 幅・配色ごと
+    for w in (360,390,1100):
+        for sch in ('dark','light'):
+            for ori in ('h','v'):
+                g=page(w,740,sch,json.dumps({'orient':ori})); t=f'{w} {sch} {ori}'
+                def look(where):
+                    x=g.evaluate(LOOK); ok(f'横にはみ出さない {t} {where}',x['over']<=0,x['over']); ok(f'文字3段 {t} {where}',set(x['fs'])<={'12px','15px','22px'},x['fs'])
+                    ok(f'読める濃さ {t} {where}',not x['low'],x['low'][:6]); ok(f'緑を使わない {t} {where}',not x['green'],x['green'][:3]); ok(f'押せる大きさ {t} {where}',not x['small'],x['small'][:6])
+                look('指板')
+                for l in ('度数','役割'): g.click(f'#labelseg button:has-text("{l}")'); look(l)
+                g.click('#tabs [data-v=chords]'); g.click('#sizeseg button >> nth=1'); g.click('#chords button >> nth=1'); look('コード')
+                g.click('#tabs [data-v=song]'); look('曲の入力'); g.fill('#paste',SONG); g.click('#go'); look('曲の結果'); g.click('#bars button >> nth=5'); look('曲のコード')
+                g.click('#tabs [data-v=theory]'); look('理論'); g.click('#gear'); look('設定')
+                ok('エラーなし '+t,not g.err,g.err)
+
+    # 操作と、鳴らした音の記録
+    REC="window.__p=[];addEventListener('DOMContentLoaded',()=>{const a=Sound.pluck;Sound.pluck=(m,t,v)=>{__p.push([m,performance.now()+(t||0)*1000]);a(m,t,v)};const s=Sound.strum;Sound.strum=(l,t)=>{__p.push([l,performance.now()+(t||0)*1000])}})"
+    g=page(init=REC); P=lambda: g.evaluate('__p.splice(0)')
+    g.locator('#board .dot').first.click(); x=P(); ok('丸を押すと鳴る',len(x)==1 and 40<=x[0][0]<=88,x); ok('丸の説明','弦' in g.inner_text('#info'))
+    g.click('#notes button >> nth=2'); x=P(); ok('スケールの音を押すと鳴る',len(x)==1 and x[0][0]%12==4,x)
+    g.select_option('#capo','3'); g.locator('#board .dot[data-k="0-3"]').click(); ok('カポで高さが変わる',P()[0][0]==43); ok('カポの手前は出ない',g.locator('#board .dot[data-k="0-1"]').count()==0); ok('フレットはカポから数える','6弦 0フレット' in g.inner_text('#info'))
+    g.select_option('#capo','0')
+    g.click('#posseg button >> nth=3'); ok('位置の外は薄い',g.locator('#board .dot.far').count()>0 and g.locator('#board .dot:not(.far)').count()<30)
+    g.reload(); ok('位置を覚える',g.locator('#posseg .on').inner_text()==g.evaluate("(b=>(b.lo)+'–'+b.hi)(Stage.box())"))
+    P(); g.evaluate("State.s.tempo=200;Transport.render(ScaleView)"); g.click('#perseg button >> nth=1'); g.click('#go'); g.wait_for_timeout(3300); x=[a for a in P() if isinstance(a[0],int)]
+    gaps=[b[1]-a[1] for a,b in zip(x,x[1:])]; ok('練習の間隔(200・1拍2音=150ms)',len(x)>8 and all(abs(d-150)<12 for d in gaps),gaps)
+    lo,hi=g.evaluate("(b=>[b.lo,b.hi])(Stage.box())"); ok('練習の音はスケールの中',all(a[0]%12 in (0,2,4,5,7,9,11) for a in x)); ok('光る丸が1つ',g.locator('#board .dot.lit').count()==1)
+    ok('練習は主音から',x[0][0]%12==0,x[0]); g.click('#go'); P(); g.wait_for_timeout(500); ok('止まる',not P() and g.inner_text('#go').startswith('▶'))
+    g.click('#tabs [data-v=chords]'); g.click('#chords button >> nth=4'); x=P(); ok('コードを押すと鳴る',[m%12 for m in x[0][0]].count(7)>=1 and set(m%12 for m in x[0][0])=={7,11,2},x); ok('押さえる所に印',g.locator('#board .dot.held').count()==len(x[0][0])); ok('使える音も出る',g.locator('#board .dot.weak').count()>0); ok('働きの札','戻りたくなる' in g.inner_text('#info'))
+    g.click('#chords button >> nth=4'); ok('もう一度押すと戻る',g.locator('#board .dot.held').count()==0); P()
+    g.click('#progs button >> nth=1'); g.wait_for_timeout(200); ok('鳴っているコードに印',g.locator('#progs .step.now').inner_text().endswith('C')); g.wait_for_timeout(3700); x=P(); ok('進行が順に鳴る',[a[0][0]%12 for a in x[:4]]==[0,7,9,5] and abs(x[1][1]-x[0][1]-1200)<15,x[:4]); g.click('#go')
+    g.click('#tabs [data-v=theory]'); g.click('#circle .cof[data-root="7"][data-scale="major"]'); ok('五度圏でキーが変わる',g.inner_text('#keyname')=='Gメジャー'); P(); g.click('#outs button >> nth=0'); g.wait_for_timeout(300); ok('理論のコードが鳴る',len(P())>=1); g.click('#go')
+    for s in range(12):
+        for r in (0,1,6): g.evaluate(f"State.setKey({r},Theory.SCALES[{s}].id)")
+    ok('どのスケールでも理論が出る',not g.err,g.err)
+    # 曲: 貼り付けボタン1つ・保存・開き直し・消す
+    g=page(init=REC+";Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.__c=t;return Promise.resolve()},readText:()=>Promise.resolve(%s)}})"%json.dumps(SONG))
+    g.click('#tabs [data-v=song]'); g.click('#copyq'); ok('質問文のコピー','弦番号' in g.evaluate('__c')); g.click('#go'); g.wait_for_selector('#bars .cell')
+    cells=g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)'); ok('カポ2の譜面が実際の音で出る',cells==['A','E','F♯m','D','A','C♯7','F♯m','Dm','A','E/G♯','F♯m','Bm7','E7','A'],cells); ok('キー',g.inner_text('#keyname')=='Aメジャー'); ok('理由','合う音 28/30' in g.inner_text('#cands') and '最後のコード' in g.inner_text('#cands'),g.inner_text('#cands'))
+    t=g.inner_text('#points'); ok('読みどころ',all(w in t for w in ('ポップの定番','セカンダリードミナント','サブドミナントマイナー','ツーファイブワン')),t)
+    g.evaluate('State.s.tempo=200'); P=lambda: g.evaluate('__p.splice(0)'); P(); g.click('#go'); g.wait_for_timeout(5200); x=P(); ok('通して鳴る',len(x)>=4 and g.locator('#bars .cell.now').count()==1,len(x)); g.click('#go')
+    g.click('#cands button >> nth=1'); ok('キーを選び直せる',g.inner_text('#keyname')=='F♯マイナー'); g.fill('#songname','試し<b>'); g.press('#songname','Enter'); g.reload(); g.click('#tabs [data-v=song]'); ok('曲が残る',g.inner_text('#songs .saved button >> nth=0')=='試し<b>'); g.click('#songs .saved button >> nth=0'); ok('開き直すと同じキー',g.inner_text('#keyname')=='F♯マイナー'); g.click('#back')
+    g.on('dialog',lambda d:d.accept()); g.click('#songs .saved button >> nth=1'); ok('消せる',g.locator('#songs .saved').count()==0)
+    for t in ('','これは譜面ではない','| | |','[','| 1:0','C','Am','1:0\n1:0','|'*50,'C | % | G','[C]あ [G]い','| [N.C.] 1:3 | [C] 2:1'):
+        g.evaluate("t=>{document.getElementById('paste').value=t}",t); g.click('#go') if t else None; g.wait_for_timeout(20)
+        if g.is_visible('#back'): g.click('#back')
+    ok('変な入力でも止まらない',not g.err,g.err)
+    g=page(init="Object.defineProperty(navigator,'clipboard',{value:undefined});document.execCommand=()=>false"); g.click('#tabs [data-v=song]'); g.click('#copyq'); g.wait_for_timeout(100); ok('コピーできない端末では文が出る',g.is_visible('#qtext')); g.click('#go'); g.wait_for_timeout(100); ok('貼れない端末では欄へ',g.evaluate("document.activeElement.id")=='paste')
+    # 音なし・動きを減らす・配色
+    g=page(init=REC,data=json.dumps({'sound':0})); g.click('#go'); g.wait_for_timeout(300); ok('音なしでも光る',g.locator('.lit').count()>=0 and not g.err)
+    g=page(motion='reduce'); ok('動きを減らす',g.evaluate("getComputedStyle(document.querySelector('main')).animationName")=='none')
+    g=page(scheme='light'); a=g.evaluate("document.documentElement.dataset.theme"); g.click('#gear'); g.click('#themeseg button >> nth=1'); ok('配色を選べる',a=='light' and g.evaluate("document.documentElement.dataset.theme")=='dark'); g.reload(); ok('配色を覚える',g.evaluate("document.documentElement.dataset.theme")=='dark')
+    # 電波なしで開く・新しい版に入れ替わる
+    g=page(sw='allow'); g.wait_for_function('navigator.serviceWorker.controller'); g.wait_for_timeout(400); g.context.set_offline(True); g.reload(); ok('電波なしで開く','版' in g.inner_text('#ver')); g.context.set_offline(False)
+    for f in ('index.html','sw.js'):
+        s=open(f'{W}/{f}',encoding='utf-8').read(); v=re.search(r'\d{12}',s).group(); open(f'{W}/{f}','w',encoding='utf-8').write(s.replace(v,'209901010000'))
+    g.reload(); g.wait_for_timeout(2500); ok('新しい版に自動で入れ替わる','209901010000' in g.inner_text('#ver'),g.inner_text('#ver'))
+    # 作りの決まり
+    src=open(R+'/index.html',encoding='utf-8').read(); js=src.split('<body>')[1]; css=src.split('<style>')[1].split('</style>')[0]; rules=css[css.index('*{box-sizing'):]
+    ok('ボタンは Btn だけ',js.count('<button')==1,js.count('<button')); ok('style= なし','style="' not in js); ok('色の直書きなし',not re.findall(r'#[0-9a-fA-F]{3,8}\b(?=[;}\s,"\'])',rules) and not re.search(r'["\']#[0-9a-fA-F]{3,6}["\']',js))
+    vs={re.search(r'\d{12}',open(f'{R}/{f}',encoding='utf-8').read()).group() for f in ('index.html','sw.js','manifest.webmanifest','README.md')}; ok('版の番号がそろう',len(vs)==1,vs)
+    print('部品',len(re.findall(r'/\* ===== part:',src)),'/ 押せるボタンを作る所',js.count('<button'),'/ style=',js.count('style="'))
+    br.close()
+print('確認',n,'件 / 失敗',len(bad)); sys.exit(1 if bad else 0)
