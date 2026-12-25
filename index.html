@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>guitar_lab 版 202612250204</title>
+<title>guitar_lab 版 202612251323</title>
 <style>
 :root{--bg:#11131f;--card:#1a1d2e;--card2:#242840;--line:#323859;--txt:#e9ecf8;--sub:#9aa3c7;--acc:#8e9cf8;
 --c-root:#ff7a59;--c-third:#4cd98a;--c-fifth:#4aa8ff;--c-seventh:#c58cff;--c-blue:#2ee6e6;--c-other:#e6e2b8}
@@ -53,6 +53,10 @@ svg .dot circle{fill:var(--k);filter:drop-shadow(0 0 5px var(--k))}
 svg .dot text{fill:#0b0d24;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 svg .dot{cursor:pointer}
 svg .dot.sel circle{stroke:#fff;stroke-width:3}
+svg .fb-mark{fill:#3a4066}
+svg .fb-nut{stroke:#e9ecf8}
+svg .fb-fret{stroke:#59608a}
+svg .fb-string{stroke:#8a91b8}
 svg .lab{fill:var(--sub);font-size:11px;text-anchor:middle;dominant-baseline:central}
 .f{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
 .strings{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
@@ -75,10 +79,7 @@ textarea{display:block;width:100%;font:inherit;font-size:15px;color:inherit;back
 <div id="app">
 <header>
   <h1>guitar_lab<span class="ver" id="ver"></span></h1>
-  <div class="btns">
-    <button type="button" id="findbtn">画像から</button>
-    <button type="button" id="gear">設定</button>
-  </div>
+  <div class="btns" id="nav"></div>
 </header>
 
 <main id="view-main">
@@ -87,7 +88,6 @@ textarea{display:block;width:100%;font:inherit;font-size:15px;color:inherit;back
 
   <div class="bar">
     <div class="seg" id="labelseg" aria-label="丸の中の表示"></div>
-    <button id="clearchord" class="chip u-hide"></button>
   </div>
   <div class="card">
     <div class="board" id="board"></div>
@@ -114,7 +114,6 @@ textarea{display:block;width:100%;font:inherit;font-size:15px;color:inherit;back
 </main>
 
 <main id="view-find" class="u-hide">
-  <button type="button" id="copyq" class="wide">質問文をコピー</button>
   <textarea id="qtext" class="u-hide" rows="8" readonly aria-label="質問文"></textarea>
   <div class="two">
     <label><span class="f">調弦</span><select id="ftuning"></select></label>
@@ -122,7 +121,6 @@ textarea{display:block;width:100%;font:inherit;font-size:15px;color:inherit;back
   </div>
   <span class="f">貼り付け</span>
   <textarea id="paste" rows="9" placeholder="3:2" aria-label="貼り付け欄" spellcheck="false" autocapitalize="off"></textarea>
-  <button type="button" id="findkey" class="wide">キーを調べる</button>
   <div class="info" id="readinfo"></div>
   <div id="cands"></div>
 </main>
@@ -222,12 +220,12 @@ var Theory = (function () {
     });
     return { list: list, baseId: baseId, borrowed: baseId !== sc.id };
   }
-  return { SCALES: SCALES, scale: scale, notes: notes, chords: chords, rootName: rootName, mod: mod };
+  return { MAJOR: MAJOR, SCALES: SCALES, scale: scale, notes: notes, chords: chords, rootName: rootName, mod: mod };
 })();
 
 /* ===== part:KeyFinder  貼られた「弦:フレット」からキーの候補を出す(画面を持たない) ===== */
 var KeyFinder = (function () {
-  var MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  var MAJOR = Theory.MAJOR;
   var FIRST = 2, LAST = 3; // 最初と最後の音に足す重み
   var QUESTION = [
     "添付した画像はギターの tab 譜です。書かれている音を、左から右、上の段から下の段の順に、すべて書き出してください。",
@@ -304,16 +302,49 @@ var Store = (function () {
   return { load: load, save: save };
 })();
 
+/* ===== part:Ui  画面の部品を扱う共通の道具 ===== */
+var Ui = {
+  $: function (id) { return document.getElementById(id); },
+  show: function (el, on) { el.classList.toggle("u-hide", !on); },
+  options: function (items, value) {
+    return items.map(function (it) { return '<option value="' + it[0] + '"' + (String(it[0]) === String(value) ? " selected" : "") + ">" + it[1] + "</option>"; }).join("");
+  }
+};
+
+/* ===== part:Btn  ボタンは全部ここで作る ===== */
+var Btn = {
+  // o = {id, cls, data:{名前:値}, pressed:true/false, body:中身}
+  html: function (o) {
+    var a = '<button type="button"', k;
+    if (o.id) a += ' id="' + o.id + '"';
+    if (o.cls !== undefined) a += ' class="' + o.cls + '"';
+    for (k in o.data || {}) a += " data-" + k + '="' + o.data[k] + '"';
+    if (o.pressed !== undefined) a += ' aria-pressed="' + o.pressed + '"';
+    return a + ">" + (o.body || "") + "</button>";
+  },
+  // 決まった場所に1つ置いて、押したときの動きをつける(where は insertAdjacentHTML の言葉)
+  add: function (ref, where, o, onTap) {
+    ref.insertAdjacentHTML(where, Btn.html(o));
+    var el = Ui.$(o.id);
+    el.onclick = function () { onTap(el); };
+    return el;
+  },
+  // 並びのどれかが押されたら、そのボタンの data を渡す
+  each: function (box, onTap) {
+    box.onclick = function (e) {
+      var b = e.target.closest("button");
+      if (b) onTap(b.dataset);
+    };
+  }
+};
+
 /* ===== part:Seg  選ぶボタンの並び ===== */
 var Seg = {
   mount: function (el, items, value, onPick) {
     el.innerHTML = items.map(function (it, i) {
-      return '<button type="button" data-i="' + i + '" class="' + (it[0] === value ? "on" : "") + '" aria-pressed="' + (it[0] === value) + '">' + it[1] + "</button>";
+      return Btn.html({ cls: it[0] === value ? "on" : "", data: { i: i }, pressed: it[0] === value, body: it[1] });
     }).join("");
-    el.onclick = function (e) {
-      var b = e.target.closest("button");
-      if (b) onPick(items[+b.getAttribute("data-i")][0]);
-    };
+    Btn.each(el, function (d) { onPick(items[+d.i][0]); });
   }
 };
 
@@ -330,9 +361,9 @@ var Fretboard = (function () {
     function along(f) { return f === 0 ? head / 2 : head + (f - 0.5) * step; }
     function across(s) { return v ? side + edge + s * gap : edge + (5 - s) * gap; }
     function xy(f, s) { return v ? [across(s), along(f)] : [along(f), across(s)]; }
-    function line(a1, c1, a2, c2, col, w) {
+    function line(a1, c1, a2, c2, cls, w) {
       var p = v ? [c1, a1, c2, a2] : [a1, c1, a2, c2];
-      return '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + p[2] + '" y2="' + p[3] + '" stroke="' + col + '" stroke-width="' + w + '"/>';
+      return '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + p[2] + '" y2="' + p[3] + '" class="' + cls + '" stroke-width="' + w + '"/>';
     }
     var out = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '">';
     var c0 = v ? side + edge : edge, c5 = c0 + 5 * gap, i, s, f;
@@ -341,13 +372,13 @@ var Fretboard = (function () {
       var offs = m === 12 ? [-gap, gap] : [0];
       offs.forEach(function (d) {
         var a = along(m), c = mid + d;
-        out += '<circle cx="' + (v ? c : a) + '" cy="' + (v ? a : c) + '" r="5" fill="#3a4066"/>';
+        out += '<circle cx="' + (v ? c : a) + '" cy="' + (v ? a : c) + '" r="5" class="fb-mark"/>';
       });
       var t = v ? [side / 2, along(m)] : [along(m), wide + side / 2 - 2];
       out += '<text class="lab" x="' + t[0] + '" y="' + t[1] + '">' + m + "</text>";
     });
-    for (i = 0; i <= FRETS; i++) out += line(head + i * step, c0, head + i * step, c5, i === 0 ? "#e9ecf8" : "#59608a", i === 0 ? 5 : 2);
-    for (s = 0; s < 6; s++) out += line(head, across(s), len, across(s), "#8a91b8", 1 + (5 - s) * 0.4);
+    for (i = 0; i <= FRETS; i++) out += line(head + i * step, c0, head + i * step, c5, i === 0 ? "fb-nut" : "fb-fret", i === 0 ? 5 : 2);
+    for (s = 0; s < 6; s++) out += line(head, across(s), len, across(s), "fb-string", 1 + (5 - s) * 0.4);
     for (s = 0; s < 6; s++) {
       for (f = 0; f <= FRETS; f++) {
         var pc = Theory.mod(o.tuning[s] + f), tone = o.tones[pc], p = xy(f, s);
@@ -367,13 +398,9 @@ var Fretboard = (function () {
   return { svg: svg, FRETS: FRETS, NAMES: SHARP };
 })();
 
-/* ===== アプリ本体 ===== */
-(function () {
-  var VER = "202612250204";
-  var S = Store.load();
-  var chordAt = -1, sel = null;
-  var $ = function (id) { return document.getElementById(id); };
-  var TUNINGS = [
+/* ===== part:Tunings  調弦の一覧 ===== */
+var Tunings = (function () {
+  var LIST = [
     ["標準(EADGBE)", [4, 9, 2, 7, 11, 4]],
     ["半音下げ", [3, 8, 1, 6, 10, 3]],
     ["全音下げ", [2, 7, 0, 5, 9, 2]],
@@ -384,132 +411,21 @@ var Fretboard = (function () {
     ["オープンG", [2, 7, 2, 7, 11, 2]],
     ["オープンD", [2, 9, 2, 6, 9, 2]]
   ];
-
-  function opts(items, value) {
-    return items.map(function (it) { return '<option value="' + it[0] + '"' + (String(it[0]) === String(value) ? " selected" : "") + ">" + it[1] + "</option>"; }).join("");
-  }
-  function commit() { Store.save(S); render(); }
-
-  function renderKeys() {
-    var h = "";
-    for (var pc = 0; pc < 12; pc++) h += '<button type="button" data-pc="' + pc + '" class="' + (pc === S.root ? "on" : "") + '" aria-pressed="' + (pc === S.root) + '">' + Theory.rootName(pc, S.scale) + "</button>";
-    $("keys").innerHTML = h;
-    $("scale").innerHTML = opts(Theory.SCALES.map(function (s) { return [s.id, s.name]; }), S.scale);
-  }
-
-  function renderBoard(notes, chord) {
-    var tones = {};
-    (chord ? chord.tones : notes).forEach(function (n) { tones[n.pc] = n; });
-    var box = $("board"), keep = box.scrollLeft;
-    box.innerHTML = Fretboard.svg({ tuning: S.tuning, tones: tones, label: S.label, orient: S.orient, sel: sel });
-    box.scrollLeft = keep;
-    var t = null;
-    if (sel) {
-      var p = sel.split("-"), s = +p[0], f = +p[1];
-      t = tones[Theory.mod(S.tuning[s] + f)];
-      if (t) $("info").textContent = t.name + " ・ " + t.degree + " ・ " + t.role + "(" + (6 - s) + "弦 " + f + "フレット)";
-    }
-    if (!t) $("info").textContent = "";
-  }
-
-  function render() {
-    var notes = Theory.notes(S.root, S.scale);
-    var ch = Theory.chords(S.root, S.scale, S.size);
-    var chord = chordAt >= 0 ? ch.list[chordAt] : null;
-    renderKeys();
-    Seg.mount($("labelseg"), [["name", "音名"], ["degree", "度数"], ["role", "役割"]], S.label, function (v) { S.label = v; commit(); });
-    Seg.mount($("sizeseg"), [[3, "3和音"], [4, "4和音"]], S.size, function (v) { S.size = v; commit(); });
-    var chip = $("clearchord");
-    chip.classList.toggle("u-hide", !chord);
-    chip.textContent = chord ? chord.name + " ×" : "";
-    renderBoard(notes, chord);
-    $("notes").innerHTML = notes.map(function (n) {
-      return '<div class="note k-' + n.kind + '"><b>' + n.name + "</b><span>" + n.degree + "</span><span>" + n.role + "</span></div>";
-    }).join("");
-    $("chords-h").textContent = "ダイアトニックコード" + (ch.borrowed ? "(" + (ch.baseId === "major" ? "メジャー" : "マイナー") + "キー)" : "");
-    $("chords").innerHTML = ch.list.map(function (c, i) {
-      return '<button type="button" class="chord' + (i === chordAt ? " on" : "") + '" data-i="' + i + '" aria-pressed="' + (i === chordAt) + '"><i>' + c.number + "</i><b>" + c.name + "</b><span>" +
-        c.tones.map(function (t) { return t.name; }).join(" ") + "</span></button>";
-    }).join("");
-  }
-
-  function tuningOptions() {
+  function options(current) {
     var now = -1;
-    TUNINGS.forEach(function (t, i) { if (t[1].join() === S.tuning.join()) now = i; });
-    var items = TUNINGS.map(function (t, i) { return [i, t[0]]; });
+    LIST.forEach(function (t, i) { if (t[1].join() === current.join()) now = i; });
+    var items = LIST.map(function (t, i) { return [i, t[0]]; });
     if (now < 0) items.push([-1, "自分で選んだ調弦"]);
-    return opts(items, now);
+    return Ui.options(items, now);
   }
+  // 一覧に無い番号は null
+  function pick(i) { return LIST[i] ? LIST[i][1].slice() : null; }
+  return { options: options, pick: pick };
+})();
 
-  function renderSettings() {
-    Seg.mount($("orientseg"), [["h", "横"], ["v", "縦"]], S.orient, function (v) { S.orient = v; commit(); renderSettings(); });
-    $("tuning").innerHTML = tuningOptions();
-    var names = Fretboard.NAMES.map(function (n, i) { return [i, n]; });
-    $("strings").innerHTML = S.tuning.map(function (pc, s) {
-      return "<label>" + (6 - s) + '弦<select data-s="' + s + '">' + opts(names, pc) + "</select></label>";
-    }).join("");
-  }
-
-  $("keys").onclick = function (e) {
-    var b = e.target.closest("button");
-    if (!b) return;
-    S.root = +b.getAttribute("data-pc"); chordAt = -1; sel = null; commit();
-  };
-  $("scale").onchange = function () { S.scale = this.value; chordAt = -1; sel = null; commit(); };
-  $("chords").onclick = function (e) {
-    var b = e.target.closest("button");
-    if (!b) return;
-    var i = +b.getAttribute("data-i");
-    chordAt = chordAt === i ? -1 : i; sel = null; render();
-  };
-  $("clearchord").onclick = function () { chordAt = -1; sel = null; render(); };
-  $("board").onclick = function (e) {
-    var g = e.target.closest(".dot");
-    var k = g ? g.getAttribute("data-k") : null;
-    sel = sel === k ? null : k; render();
-  };
-  $("tuning").onchange = function () {
-    var t = TUNINGS[+this.value];
-    if (t) { S.tuning = t[1].slice(); sel = null; commit(); renderSettings(); }
-  };
-  $("strings").onchange = function (e) {
-    S.tuning[+e.target.getAttribute("data-s")] = +e.target.value; sel = null; commit(); renderSettings();
-  };
-  /* 画像からキーを調べる画面。カポと貼り付けた内容は覚えない */
-  var capo = 0, found = false;
-  function clearFound() { found = false; $("cands").innerHTML = ""; $("readinfo").textContent = ""; }
-  function find() {
-    var r = KeyFinder.parse($("paste").value);
-    found = true;
-    $("readinfo").textContent = "読めた行 " + r.read + (r.skipped ? "(読めない行 " + r.skipped + ")" : "");
-    $("cands").innerHTML = KeyFinder.rank(KeyFinder.pitches(r.notes, S.tuning, capo)).map(function (g) {
-      return '<div class="card cand"><b>' + g.percent + "%</b>" + g.keys.map(function (k) {
-        return '<button type="button" data-root="' + k.root + '" data-scale="' + k.scale + '">' + Theory.rootName(k.root, k.scale) + (k.scale === "major" ? "メジャー" : "マイナー") + "</button>";
-      }).join("") + "</div>";
-    }).join("");
-  }
-  function renderFind() {
-    $("ftuning").innerHTML = tuningOptions();
-    var frets = [[0, "なし"]];
-    for (var f = 1; f <= 11; f++) frets.push([f, f + "フレット"]);
-    $("capo").innerHTML = opts(frets, capo);
-    if (found) find();
-  }
-
-  var view = "main";
-  function show(name) {
-    view = name;
-    ["main", "set", "find"].forEach(function (v) { $("view-" + v).classList.toggle("u-hide", v !== name); });
-    $("gear").textContent = name === "set" ? "戻る" : "設定";
-    $("findbtn").textContent = name === "find" ? "戻る" : "画像から";
-    if (name === "set") renderSettings();
-    if (name === "find") renderFind();
-    window.scrollTo(0, 0);
-  }
-  $("gear").onclick = function () { show(view === "set" ? "main" : "set"); };
-  $("findbtn").onclick = function () { show(view === "find" ? "main" : "find"); };
-
-  function oldCopy(text) {
+/* ===== part:Clip  文をコピーする ===== */
+var Clip = (function () {
+  function old(text) {
     var a = document.createElement("textarea"), ok = false;
     a.value = text; a.className = "off";
     document.body.appendChild(a);
@@ -518,44 +434,221 @@ var Fretboard = (function () {
     a.remove();
     return ok ? Promise.resolve() : Promise.reject(new Error("copy"));
   }
-  function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(function () { return oldCopy(text); });
-    return oldCopy(text);
+  function copy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(function () { return old(text); });
+    return old(text);
   }
-  var copyTimer = 0;
-  $("copyq").onclick = function () {
-    var b = this;
-    copyText(KeyFinder.QUESTION).then(function () {
-      $("qtext").classList.add("u-hide");
+  return { copy: copy };
+})();
+
+/* ===== part:State  いま選んでいるもの(画面は持たない) ===== */
+var State = (function () {
+  var S = Store.load(), onChange = function () {};
+  var st = {
+    s: S,          // 覚えておく設定
+    chord: -1,     // 押しているコード(覚えない)
+    dot: null,     // 押している丸 "弦-フレット"(覚えない)
+    watch: function (fn) { onChange = fn; },
+    // 設定を変えて、覚えて、描き直す
+    change: function (patch) { for (var k in patch) S[k] = patch[k]; Store.save(S); onChange(); },
+    setKey: function (root, scale) { st.chord = -1; st.dot = null; st.change({ root: root, scale: scale }); },
+    setTuning: function (tuning) { st.dot = null; st.change({ tuning: tuning }); },
+    pickChord: function (i) { st.chord = st.chord === i ? -1 : i; st.dot = null; onChange(); },
+    pickDot: function (key) { st.dot = st.dot === key ? null : key; onChange(); }
+  };
+  return st;
+})();
+
+/* ===== part:BoardView  指板と、押した丸の説明 ===== */
+var BoardView = (function () {
+  function init() {
+    Ui.$("board").onclick = function (e) {
+      var g = e.target.closest(".dot");
+      State.pickDot(g ? g.getAttribute("data-k") : null);
+    };
+  }
+  function render(shown) {
+    var S = State.s, tones = {};
+    shown.forEach(function (n) { tones[n.pc] = n; });
+    var box = Ui.$("board"), keep = box.scrollLeft;
+    box.innerHTML = Fretboard.svg({ tuning: S.tuning, tones: tones, label: S.label, orient: S.orient, sel: State.dot });
+    box.scrollLeft = keep;
+    var t = null;
+    if (State.dot) {
+      var p = State.dot.split("-"), s = +p[0], f = +p[1];
+      t = tones[Theory.mod(S.tuning[s] + f)];
+      if (t) Ui.$("info").textContent = t.name + " ・ " + t.degree + " ・ " + t.role + "(" + (6 - s) + "弦 " + f + "フレット)";
+    }
+    if (!t) Ui.$("info").textContent = "";
+  }
+  return { init: init, render: render };
+})();
+
+/* ===== part:ScaleView  キーとスケールを選ぶ所と、スケールの音 ===== */
+var ScaleView = (function () {
+  function init() {
+    Btn.each(Ui.$("keys"), function (d) { State.setKey(+d.pc, State.s.scale); });
+    Ui.$("scale").onchange = function () { State.setKey(State.s.root, this.value); };
+  }
+  function render(notes) {
+    var S = State.s, h = "";
+    for (var pc = 0; pc < 12; pc++) h += Btn.html({ data: { pc: pc }, cls: pc === S.root ? "on" : "", pressed: pc === S.root, body: Theory.rootName(pc, S.scale) });
+    Ui.$("keys").innerHTML = h;
+    Ui.$("scale").innerHTML = Ui.options(Theory.SCALES.map(function (s) { return [s.id, s.name]; }), S.scale);
+    Ui.$("notes").innerHTML = notes.map(function (n) {
+      return '<div class="note k-' + n.kind + '"><b>' + n.name + "</b><span>" + n.degree + "</span><span>" + n.role + "</span></div>";
+    }).join("");
+  }
+  return { init: init, render: render };
+})();
+
+/* ===== part:ChordView  ダイアトニックコード ===== */
+var ChordView = (function () {
+  var chip = null;
+  function init() {
+    chip = Btn.add(Ui.$("labelseg"), "afterend", { id: "clearchord", cls: "chip u-hide" }, function () { State.pickChord(State.chord); });
+    Btn.each(Ui.$("chords"), function (d) { State.pickChord(+d.i); });
+  }
+  function render(ch, chord) {
+    Seg.mount(Ui.$("sizeseg"), [[3, "3和音"], [4, "4和音"]], State.s.size, function (v) { State.change({ size: v }); });
+    Ui.show(chip, !!chord);
+    chip.textContent = chord ? chord.name + " ×" : "";
+    Ui.$("chords-h").textContent = "ダイアトニックコード" + (ch.borrowed ? "(" + (ch.baseId === "major" ? "メジャー" : "マイナー") + "キー)" : "");
+    Ui.$("chords").innerHTML = ch.list.map(function (c, i) {
+      var on = i === State.chord;
+      return Btn.html({ cls: "chord" + (on ? " on" : ""), data: { i: i }, pressed: on, body: "<i>" + c.number + "</i><b>" + c.name + "</b><span>" +
+        c.tones.map(function (t) { return t.name; }).join(" ") + "</span>" });
+    }).join("");
+  }
+  return { init: init, render: render };
+})();
+
+/* ===== part:MainView  最初の画面をまとめて描く ===== */
+var MainView = (function () {
+  function init() { BoardView.init(); ScaleView.init(); ChordView.init(); }
+  function render() {
+    var S = State.s;
+    var notes = Theory.notes(S.root, S.scale);
+    var ch = Theory.chords(S.root, S.scale, S.size);
+    var chord = State.chord >= 0 ? ch.list[State.chord] : null;
+    Seg.mount(Ui.$("labelseg"), [["name", "音名"], ["degree", "度数"], ["role", "役割"]], S.label, function (v) { State.change({ label: v }); });
+    ScaleView.render(notes);
+    BoardView.render(chord ? chord.tones : notes);
+    ChordView.render(ch, chord);
+  }
+  return { init: init, render: render };
+})();
+
+/* ===== part:SettingsView  設定の画面 ===== */
+var SettingsView = (function () {
+  function init() {
+    Ui.$("tuning").onchange = function () {
+      var t = Tunings.pick(+this.value);
+      if (t) { State.setTuning(t); render(); }
+    };
+    Ui.$("strings").onchange = function (e) {
+      var t = State.s.tuning.slice();
+      t[+e.target.getAttribute("data-s")] = +e.target.value;
+      State.setTuning(t); render();
+    };
+  }
+  function render() {
+    var S = State.s;
+    Seg.mount(Ui.$("orientseg"), [["h", "横"], ["v", "縦"]], S.orient, function (v) { State.change({ orient: v }); render(); });
+    Ui.$("tuning").innerHTML = Tunings.options(S.tuning);
+    var names = Fretboard.NAMES.map(function (n, i) { return [i, n]; });
+    Ui.$("strings").innerHTML = S.tuning.map(function (pc, s) {
+      return "<label>" + (6 - s) + '弦<select data-s="' + s + '">' + Ui.options(names, pc) + "</select></label>";
+    }).join("");
+  }
+  return { init: init, render: render };
+})();
+
+/* ===== part:FindView  画像からキーを調べる画面。カポと貼り付けた内容は覚えない ===== */
+var FindView = (function () {
+  var COPY_LABEL = "質問文をコピー";
+  var capo = 0, found = false, copyTimer = 0, onPick = function () {};
+  function clearFound() { found = false; Ui.$("cands").innerHTML = ""; Ui.$("readinfo").textContent = ""; }
+  function find() {
+    var r = KeyFinder.parse(Ui.$("paste").value);
+    found = true;
+    Ui.$("readinfo").textContent = "読めた行 " + r.read + (r.skipped ? "(読めない行 " + r.skipped + ")" : "");
+    Ui.$("cands").innerHTML = KeyFinder.rank(KeyFinder.pitches(r.notes, State.s.tuning, capo)).map(function (g) {
+      return '<div class="card cand"><b>' + g.percent + "%</b>" + g.keys.map(function (k) {
+        return Btn.html({ data: { root: k.root, scale: k.scale }, body: Theory.rootName(k.root, k.scale) + (k.scale === "major" ? "メジャー" : "マイナー") });
+      }).join("") + "</div>";
+    }).join("");
+  }
+  function copyQuestion(b) {
+    Clip.copy(KeyFinder.QUESTION).then(function () {
+      Ui.show(Ui.$("qtext"), false);
       b.textContent = "コピーしました";
       clearTimeout(copyTimer);
-      copyTimer = setTimeout(function () { b.textContent = "質問文をコピー"; }, 1500);
+      copyTimer = setTimeout(function () { b.textContent = COPY_LABEL; }, 1500);
     }, function () {
       // コピーできない端末では、質問文を出して選んだ状態にする
       b.textContent = "コピーできませんでした";
-      var q = $("qtext");
+      var q = Ui.$("qtext");
       q.value = KeyFinder.QUESTION;
-      q.classList.remove("u-hide");
+      Ui.show(q, true);
       q.select();
     });
-  };
-  $("ftuning").onchange = function () {
-    var t = TUNINGS[+this.value];
-    if (t) { S.tuning = t[1].slice(); sel = null; commit(); renderFind(); }
-  };
-  $("capo").onchange = function () { capo = +this.value; if (found) find(); };
-  $("paste").oninput = clearFound;
-  $("findkey").onclick = find;
-  $("cands").onclick = function (e) {
-    var b = e.target.closest("button");
-    if (!b) return;
-    S.root = +b.getAttribute("data-root"); S.scale = b.getAttribute("data-scale"); chordAt = -1; sel = null;
-    commit();
-    show("main");
-  };
+  }
+  // picked: 候補を押したあとの動き
+  function init(picked) {
+    onPick = picked;
+    Btn.add(Ui.$("view-find"), "afterbegin", { id: "copyq", cls: "wide", body: COPY_LABEL }, copyQuestion);
+    Btn.add(Ui.$("readinfo"), "beforebegin", { id: "findkey", cls: "wide", body: "キーを調べる" }, find);
+    Ui.$("ftuning").onchange = function () {
+      var t = Tunings.pick(+this.value);
+      if (t) { State.setTuning(t); render(); }
+    };
+    Ui.$("capo").onchange = function () { capo = +this.value; if (found) find(); };
+    Ui.$("paste").oninput = clearFound;
+    Btn.each(Ui.$("cands"), function (d) { State.setKey(+d.root, d.scale); onPick(); });
+  }
+  function render() {
+    Ui.$("ftuning").innerHTML = Tunings.options(State.s.tuning);
+    var frets = [[0, "なし"]];
+    for (var f = 1; f <= 11; f++) frets.push([f, f + "フレット"]);
+    Ui.$("capo").innerHTML = Ui.options(frets, capo);
+    if (found) find();
+  }
+  return { init: init, render: render };
+})();
 
-  document.getElementById("ver").textContent = "版 " + VER;
-  render();
+/* ===== part:Nav  画面の切り替え ===== */
+var Nav = (function () {
+  var SIDE = [
+    { name: "find", id: "findbtn", label: "画像から", view: FindView },
+    { name: "set", id: "gear", label: "設定", view: SettingsView }
+  ];
+  var view = "main", buttons = {};
+  function show(name) {
+    view = name;
+    ["main", "set", "find"].forEach(function (v) { Ui.show(Ui.$("view-" + v), v === name); });
+    SIDE.forEach(function (x) { buttons[x.name].textContent = name === x.name ? "戻る" : x.label; });
+    SIDE.forEach(function (x) { if (name === x.name) x.view.render(); });
+    window.scrollTo(0, 0);
+  }
+  function init() {
+    SIDE.forEach(function (x) {
+      buttons[x.name] = Btn.add(Ui.$("nav"), "beforeend", { id: x.id, body: x.label }, function () { show(view === x.name ? "main" : x.name); });
+    });
+  }
+  return { init: init, show: show };
+})();
+
+/* ===== アプリ本体(部品をつなぐだけ) ===== */
+(function () {
+  var VER = "202612251323";
+  Nav.init();
+  MainView.init();
+  SettingsView.init();
+  FindView.init(function () { Nav.show("main"); });
+  State.watch(MainView.render);
+  Ui.$("ver").textContent = "版 " + VER;
+  MainView.render();
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if ("serviceWorker" in navigator && !native) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
 })();
