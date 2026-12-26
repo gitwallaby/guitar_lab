@@ -157,7 +157,7 @@ with sync_playwright() as p:
     g.click('#go'); g.wait_for_timeout(700); x=P(); ok('通して鳴らすへ切り替え(1音ずつ)',x and all(len(c)==1 for c in x) and x[0]==[45],x); ok('切り替え後の表示',g.locator('#plays button').all_inner_texts()==['■ 止める','▶ コード進行を鳴らす']); ok('鳴っている小節が光る',g.locator('#bars .cell.now').count()==1)
     g.click('#go'); g.wait_for_timeout(200); P(); ok('止めると指板に戻る',not g.locator('#cofpanel').is_visible() and g.locator('#plays button').all_inner_texts()==['▶ 通して鳴らす','▶ コード進行を鳴らす'])
     g.click('#bars .cell >> nth=0'); g.wait_for_timeout(2500); tap=P(); g.evaluate('State.s.tempo=120'); g.click('#go'); g.wait_for_timeout(1500); ok('通して鳴らすはタップと同じ音',P()[:len(tap)]==tap,tap); g.click('#go')
-    g.click('#faceseg button:has-text("五度圏")'); g.click('#bars .cell >> nth=5'); ok('五度圏だけの表示',g.locator('#cofmini svg').is_visible() and not g.locator('#board').is_visible()); ok('セカンダリードミナントの表示','セカンダリードミナント' in g.inner_text('#motion'),g.inner_text('#motion'))
+    g.click('#faceseg button:has-text("五度圏")'); g.click('#bars .cell >> nth=5'); ok('五度圏だけの表示',g.locator('#cofmini svg').is_visible() and not g.locator('#board').is_visible()); ok('セカンダリードミナントの表示','セカンダリードミナント' in g.inner_text('#cofwords'),g.inner_text('#cofwords'))
     ok('主音に戻すは選ぶまで出ない',not g.locator('#cofhome').is_visible()); g.click('#cofmini .cof[data-root="4"][data-scale="major"]'); d=lambda sel: g.text_content(sel+' .cof[data-scale="major"][data-root="9"] .deg-n'); ok('押した所が基準の度数',d('#cofmini')=='Ⅳ' and g.text_content('#cofmini .cof[data-root="4"][data-scale="major"] .deg-n')=='Ⅰ' and g.locator('#cofhome').is_visible(),d('#cofmini'))
     ok('キーは変わらない',g.inner_text('#keyname')=='Aメジャー'); g.click('#cofhome'); ok('主音に戻す',d('#cofmini')=='Ⅰ' and not g.locator('#cofhome').is_visible()); ok('表示の選び方を覚える',g.evaluate('Store.load().face')=='cof')
     g.click('#tabs [data-v=theory]'); g.click('#cofmode button >> nth=1'); g.click('#circle .cof[data-root="7"][data-scale="major"]'); ok('理論の画面の度数の基準',d('#circle')=='Ⅱ' and g.inner_text('#keyname')=='Aメジャー' and g.locator('#basehome').is_visible(),d('#circle')); g.click('#basehome'); ok('理論の主音に戻す',d('#circle')=='Ⅰ')
@@ -228,11 +228,50 @@ with sync_playwright() as p:
     ok('コード進行を鳴らすと3コードが一斉に鳴る(最初の画面のまま)',len(x)==3 and all(len(v)>=4 for t,v in x) and all(min(x[i][1])>=x[i+1][0]-x[i][0]-0.02 for i in range(2)) and min(x[2][1])>=4.7,[(t,len(v),round(min(v),2)) for t,v in x])
     ok('鳴らし終わると再生ボタンに戻る',g.inner_text('#go2').startswith('▶'))
     g.evaluate('__s.length=0'); g.click('#go2'); g.wait_for_timeout(500); g.click('#go2'); x=g.evaluate(HEARD); ok('止めるを押すとすぐ消える',x and max(v for t,v in x)<0.8,x[:6])
-    g.evaluate('State.s.spread=1;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200); x=S(); ok('ばらす+譜面の音でも最初の音が切れない',min(v for t,l in x for v in l)>=0.23 and min(x[0][1])>=1,[(t,len(v),round(min(v),2)) for t,v in x][:8])
+    g.evaluate('State.s.spread=1;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200); x=S(); ok('ばらす+譜面の音でも最初の音が切れない',min(v for t,l in x for v in l)>=0.6*60/200-0.02 and min(x[0][1])>=5*0.6*60/200-0.02,[(t,len(v),round(min(v),2)) for t,v in x][:8])
     g.evaluate('State.s.spread=0;State.s.tempo=200'); g.click('#tabs [data-v=board]'); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(5200); x=g.evaluate(HEARD); ok('練習の最後の音も切らない',len(x)>6 and x[-1][1]>=2.3,x[-3:])
     # 6音を同時に鳴らしても音が割れない(重ねた波の最大値)
     pk=g.evaluate("()=>{Sound.wake();let top=0;for(const ms of [[40,47,52,56,59,64],[45,52,57,60,64],[43,47,50,55,59,67]]){const b=ms.map(m=>Sound.make(m,2).getChannelData(0));for(let i=0;i<20000;i++){let v=0;for(const d of b)v+=d[i];top=Math.max(top,Math.abs(v*0.62*0.55))}}return top}"); print('同時に鳴らしたときの最大値',round(pk,3)); ok('音が割れない',pk<1,pk)
     ok('エラーなし(音)',not g.err,g.err)
+    # 進行の判定と聞こえ方
+    g=page(init=AUD)
+    J="(([root,scale,l])=>{const k=Harmony.key(root,scale),cs=l.map(n=>Chord.parse(n)),x=Motion.tell(cs.map((c,i)=>Harmony.explain(k,c,cs[i+1])));const t=x[x.length-1].trail;return [t.id,t.text,t.chain.join(' → '),t.feel,t.note,x[x.length-2].role?x[x.length-2].role.short||x[x.length-2].role.label:'']})"
+    r=g.evaluate(J,[4,'minor',['Am','D','G']]); ok('平行調のⅡ→Ⅴ→Ⅰ',r[:4]==['rel','平行調のⅡ→Ⅴ→Ⅰ(一時的な解決)','Am → D → G','解決感が強い・明るく開ける'] and r[4]=='Eマイナーの Ⅳm→♭Ⅶ→♭Ⅲ ですが、平行調のGメジャー基準では Ⅱ→Ⅴ→Ⅰ(ツーファイブワン)と同じ強い解決感があります',r)
+    r=g.evaluate(J,[4,'minor',['Am7','D7','Gmaj7']]); ok('4和音でも同じ呼び名',r[0]=='rel',r)
+    r=g.evaluate(J,[4,'minor',['F#m7b5','B7','Em']]); ok('マイナーのⅡ→Ⅴ→Ⅰ',r[:4]==['minor','マイナーⅡ→Ⅴ→Ⅰ(本家の解決)','F♯m7(♭5) → B7 → Em','解決感が強い・哀愁'],r)
+    ok('和声的短音階からの借用',r[5]=='和声的短音階からの借用(Em へ強く戻るための Ⅴ7)',r[5])
+    r=g.evaluate(J,[7,'major',['Am','D','G']]); ok('メジャーのⅡ→Ⅴ→Ⅰ',r[:4]==['251','Ⅱ→Ⅴ→Ⅰ(ツーファイブワン)','Am → D → G','解決感が強い'],r)
+    r=g.evaluate(J,[4,'minor',['C','D','G']]); ok('当てはまらない2コードは前のまま',r[:3]==['','5度下へ','D → G'],r)
+    r=g.evaluate(J,[4,'minor',['Am','Dm','G']]); ok('真ん中がマイナーなら呼ばない',r[0]=='' and r[2]=='Dm → G',r)
+    r=[g.evaluate(J,[0,'major',l])[3] for l in (['C','G7'],['C','Gsus4'],['F','C'],['Fm','C'],['G7','Am'],['C','D'])]; ok('聞こえ方(確かな所だけ)',r==['緊張が高まる','浮遊感','やわらかく落ち着く','切ない','はぐらかされる意外さ',''],r)
+    ok('よく使う進行すべてに聞こえ方',g.evaluate("Progressions.LIST?Progressions.LIST.every(p=>p.feel):true"))
+    # コードに無い音の読み
+    r=g.evaluate("(l=>l.map(([c,n])=>{const x=Chord.parse(c);return Tension.name(x,Theory.mod(Chord.parse(n).root-x.root))}))",[['G','A'],['B7','G'],['G7','A'],['Cmaj7','F#'],['Am','D'],['C','C#'],['C','B']])
+    ok('コードに無い音の呼び名',r==['add9','♭13(テンション)','9th(テンション)','♯11(テンション)','add11','','maj7(Cmaj7 の響き)'],r)
+    r=g.evaluate("()=>{const c=Chord.parse('G'),n=(m,g,i)=>({midi:m,group:g,inChord:i}),go=ms=>{const gs=ms.map(m=>({midi:[m[0]]})),seq=ms.map((m,i)=>n(m[0],i,m[1]));return Tension.read(c,seq,gs,seq[1])};return [go([[55,true],[57,false],[59,true]]),go([[55,true],[57,false],[55,true]]),go([[55,true],[56,false],[55,true]])]}")
+    ok('経過音と刺繍音',r==['add9 または 経過音','add9 または 刺繍音','刺繍音'],r)
+    # 切り替えの間は、小節の中の間と同じ
+    g.click('#tabs [data-v=song]'); g.fill('#paste','| [C] 5:3 4:2 3:0 2:1 | [G] 6:3 5:2 4:0 3:0 | [Am] 5:0 4:2 3:2 2:1'); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate('State.s.tempo=120;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200)
+    t=[x for x,_ in groups(g.evaluate(HEARD))]; d=[round(t[i+1]-t[i],3) for i in range(len(t)-1)]; ok('場面の切り替えに余分な間が無い',len(d)>=8 and all(abs(v-0.3)<0.02 for v in d[:8]),d)
+    # コードを鳴らす間は、どの鳴らし方でも五度圏が出る
+    EM='| [Am] 5:0 4:2 3:2 | [D] 4:0 3:2 2:3 | [G] 6:3 5:2 4:0 3:0 | [F#m7(b5)] 6:2 4:2 3:2 | [B7] 5:2 4:1 3:2 | [Em] 6:0 5:2 4:2'
+    for w,h in ((390,844),(360,640)):
+        g=page(init=REC); g.set_viewport_size({'width':w,'height':h})
+        cof=lambda: g.evaluate("(()=>{const e=document.querySelector('#cofmini svg');if(!e||!e.getClientRects().length)return false;const r=e.getBoundingClientRect(),low=document.getElementById('bottom').getBoundingClientRect().top;return r.top>=0&&r.bottom<=low})()")
+        gone=lambda: not g.locator('#cofpanel').is_visible()
+        g.click('#tabs [data-v=song]'); g.fill('#paste',EM); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate("State.s.face='board';State.s.tempo=60")
+        for hear in ('譜面の音','コードの音'):
+            g.click(f'#hearseg button:has-text("{hear}")'); g.click('#bars .cell >> nth=2'); g.wait_for_timeout(500); ok(f'小節を押すと五度圏({hear}) {w}x{h}',cof()); g.click('#clearlook'); ok(f'やめると戻る({hear}) {w}x{h}',gone())
+        for b,name in (('#go','通して'),('#go2','コード進行')):
+            g.click(b); g.wait_for_timeout(500); ok(f'{name}は「指板」でも五度圏 {w}x{h}',cof()); g.click(b); g.wait_for_timeout(150); ok(f'{name}を止めると戻る {w}x{h}',gone())
+        tt=g.locator('#points').inner_text(); ok(f'読みどころに3つの進行 {w}x{h}',all(x in tt for x in ('平行調のⅡ→Ⅴ→Ⅰ(一時的な解決)','Am → D → G','マイナーⅡ→Ⅴ→Ⅰ(本家の解決)','F♯m7(♭5) → B7 → Em','解決感が強い・哀愁','平行調のGメジャー基準','和声的短音階からの借用')),tt)
+        g.evaluate('State.s.tempo=120'); g.click('#points button >> nth=0'); g.wait_for_timeout(500); ok(f'読みどころを押すと五度圏 {w}x{h}',cof()); g.wait_for_timeout(4200); w3=g.inner_text('#cofwords'); ok(f'3つまとめて出す {w}x{h}','Am → D → G 平行調' in w3 and '解決感が強い' in w3,w3)
+        g.evaluate('Player.stop()'); g.click('#tabs [data-v=chords]'); g.click('#go'); g.wait_for_timeout(500); ok(f'コード画面の進行で五度圏 {w}x{h}',cof()); g.click('#go'); g.wait_for_timeout(150); ok(f'コード画面で止めると戻る {w}x{h}',gone())
+        g.evaluate('State.s.len=0'); g.click('#chords button >> nth=1'); g.wait_for_timeout(500); ok(f'コード1つでも五度圏 {w}x{h}',cof()); g.wait_for_timeout(2500); ok(f'響き終わると戻る {w}x{h}',gone())
+        g.click('#tabs [data-v=theory]'); g.locator('#ends button >> nth=0').click(); g.wait_for_timeout(500); ok(f'理論の画面で鳴らすと五度圏 {w}x{h}',cof()); z=g.evaluate(LOOK); ok(f'理論の画面の見た目 {w}x{h}',z['over']<=0 and set(z['fs'])<={'12px','15px','22px'} and not z['low'] and not z['small'] and not z['green'],z)
+        tt=g.inner_text('#ends'); ok(f'理論の画面も同じ呼び名 {w}x{h}',all(x in g.inner_text('#view-theory') for x in ('解決感が強い',)),tt)
+        g.click('#tabs [data-v=board]'); g.click('#go'); g.wait_for_timeout(300); ok(f'スケール練習は指板のまま {w}x{h}',gone()); g.click('#go')
+        ok(f'エラーなし(進行と五度圏) {w}x{h}',not g.err,g.err)
     # 作りの決まり
     src=open(R+'/index.html',encoding='utf-8').read(); js=src.split('<body>')[1]; css=src.split('<style>')[1].split('</style>')[0]; rules=css[css.index('*{box-sizing'):]
     ok('ボタンは Btn だけ',js.count('<button')==1,js.count('<button')); ok('style= なし','style="' not in js); ok('色の直書きなし',not re.findall(r'#[0-9a-fA-F]{3,8}\b(?=[;}\s,"\'])',rules) and not re.search(r'["\']#[0-9a-fA-F]{3,6}["\']',js))

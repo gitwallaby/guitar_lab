@@ -1,7 +1,7 @@
 {
   "name": "guitar_lab",
   "short_name": "guitar_lab",
-  "description": "キー・スケール・コード進行を指板と音で確かめる(版 202612261321)",
+  "description": "キー・スケール・コード進行を指板と音で確かめる(版 202612261700)",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
