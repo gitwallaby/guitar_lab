@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>guitar_lab 版 202612261114</title>
+<title>guitar_lab 版 202612261321</title>
 <style>
 :root{
   --fs-s:12px;--fs-m:15px;--fs-l:22px; --sp-s:6px;--sp-m:10px;--sp-l:16px; --r-s:10px;--r-l:14px;
@@ -69,7 +69,12 @@ textarea{display:block;resize:vertical}
 #stage-top{display:flex;align-items:center;gap:var(--sp-s);min-height:42px}
 #keyname{padding-left:0;font-weight:700;margin-right:auto;text-align:left}
 #clearlook{min-width:42px}
-#stage-top .seg button{min-height:34px;font-size:var(--fs-s);padding:0 var(--sp-m)}
+#stage-top .seg button,#faceseg button{min-height:34px;font-size:var(--fs-s);padding:0 var(--sp-m)}
+#faceseg{margin-bottom:var(--sp-s)}
+#cofline{display:flex;align-items:center;justify-content:center;gap:var(--sp-s);min-height:34px;margin-top:var(--sp-s)}
+#cofhome{min-height:34px;font-size:var(--fs-s);white-space:nowrap}
+#motion{font-size:var(--fs-s);line-height:16px;color:var(--sub);text-align:center}
+#motion.strong{color:var(--f-d);font-weight:700}
 .board{overflow:auto;background:var(--wood);border-radius:var(--r-l);-webkit-overflow-scrolling:touch}
 .board.tall{max-height:32vh}.on-board .tall{max-height:46vh}
 .board svg{display:block;margin:0 auto;user-select:none;-webkit-user-select:none}
@@ -141,9 +146,16 @@ svg text{font-size:var(--fs-s);text-anchor:middle;dominant-baseline:central;poin
 .pn.lit,.pn.on{background:var(--acc-soft);border-color:var(--acc);border-top-color:var(--k)}
 .point{display:block;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-s) var(--sp-m);font-weight:400}
 .point b,.point span{display:block}.point span{font-size:var(--fs-s);color:var(--sub)}
-.circle{display:block;width:100%;max-width:340px;margin:0 auto}
+.circle{display:block;max-width:100%;height:auto;margin:0 auto}
+#cofmode{margin-bottom:var(--sp-s)}
 .cof{cursor:pointer}.cof path{fill:var(--card);stroke:var(--line)}.cof text{fill:var(--txt);font-size:var(--fs-m)}
-.cof.near path{fill:var(--card2)}.cof.on path{fill:var(--acc)}.cof.on text{fill:var(--on-acc);font-weight:700}
+.cof text.deg-n{font-size:var(--fs-s);fill:var(--sub)}#cofmini .cof text{font-size:var(--fs-s)}
+.cof.near path{fill:var(--card2)}.cof.near text.deg-n{fill:var(--txt)}
+.cof.base path{stroke:var(--c-third);stroke-width:2.5}
+.cof.was path{stroke:var(--acc);stroke-width:3;stroke-dasharray:5 3}
+.cof.on path{fill:var(--acc)}.cof.on text,.cof.on text.deg-n{fill:var(--on-acc);font-weight:700}
+.arrow{fill:none;stroke:var(--f-d);stroke-width:2.5;stroke-linecap:round;pointer-events:none}
+svg text.now-name{fill:var(--txt);font-size:var(--fs-m);font-weight:700}svg text.now-num{fill:var(--sub)}
 #sig{text-align:center;font-size:var(--fs-s);color:var(--sub)}
 #steps{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-s) 0;margin-bottom:var(--sp-m)}
 .deg{min-width:27px;text-align:center;font-size:var(--fs-s);border-bottom:3px solid var(--k)}
@@ -158,7 +170,10 @@ svg text{font-size:var(--fs-s);text-anchor:middle;dominant-baseline:central;poin
 #transport{display:flex;align-items:center;gap:var(--sp-s)}
 #slow,#fast{min-width:46px;min-height:52px}
 #tempo{min-width:46px;text-align:center}
-#go{flex:1}
+#plays{flex:1;display:grid;gap:var(--sp-s);min-width:0}
+#plays button{padding:0 var(--sp-s)}
+#go2:not(.u-hide){min-height:46px}
+#plays:has(#go2:not(.u-hide)) button{min-height:44px}
 #tabs{margin-top:var(--sp-s);display:grid;grid-template-columns:repeat(4,1fr)}
 #tabs button{background:none;border:0;border-radius:0;color:var(--sub);min-height:46px;border-top:3px solid transparent}
 #tabs button.on{color:var(--txt);border-top-color:var(--acc)}
@@ -191,9 +206,14 @@ var Theme = (function () {
 
 <section id="stage">
   <div id="stage-top"><div class="seg" id="labelseg" aria-label="丸の中の表示"></div></div>
+  <div class="seg u-hide" id="faceseg" aria-label="上に出す図"></div>
   <div class="board" id="board"></div>
   <div id="info" aria-live="polite"></div>
   <div id="played" class="u-hide" aria-label="弾いている音"></div>
+  <div id="cofpanel" class="u-hide">
+    <div id="cofmini"></div>
+    <div id="cofline"><span id="motion" aria-live="polite"></span></div>
+  </div>
 </section>
 
 <main id="view-board">
@@ -259,6 +279,7 @@ var Theme = (function () {
 
 <main id="view-theory" class="u-hide">
   <h2>五度圏</h2>
+  <div class="seg" id="cofmode" aria-label="五度圏を押したとき"></div>
   <div id="circle"></div>
   <div id="sig"></div>
   <h2>キーの関係</h2>
@@ -535,6 +556,43 @@ var Harmony = (function () {
     if (fifth !== 7) return null;
     return { pc: a.pc, minor: third === 3, chord: Chord.make(a.name, third === 3 ? "m" : "", "") };
   }
+  var ROLE = { sec: "セカンダリードミナント", borrow: "借用和音(モーダルインターチェンジ)", sub: "裏コード", dim: "経過ディミニッシュ", other: "別の役割" };
+  var MODES = ["dorian", "mixolydian", "lydian", "phrygian"];
+  // キーの外のコードが何の役割かを必ず1つ(迷うときは2つまで)に分ける。確かでないものは ? を付ける
+  // 返り: {ids:[...], label, reason}
+  function role(k, chord, next) {
+    var semi = mod(chord.root - k.root), fam = chord.family, t = target(k, chord);
+    var move = next ? mod(next.root - chord.root) : -1, down5 = move === 5, halfDown = move === 11;
+    var domish = fam === "maj" && (chord.dom || chord.kind === "" || chord.kind === "7(♯5)");
+    var parallel = k.minor ? "major" : "minor", nameOf = function (id) { return k.rootName + SHORT[id]; };
+    function fits(id) { var ns = Theory.spell(Theory.rootName(k.root, id), Theory.scale(id).iv); return chord.tones.every(function (x) { return ns.some(function (n) { return n.pc === x.pc; }); }); }
+    var from = fits(parallel) ? parallel : null, mode = from ? null : MODES.filter(function (id) { return id !== k.baseId && fits(id); })[0];
+    function one(id, reason, unsure) { return { ids: [id], label: ROLE[id] + (unsure ? "?" : ""), reason: reason }; }
+    function two(a, b, reason) { return { ids: [a, b], label: ROLE[a] + "? か " + ROLE[b] + "?", reason: reason }; }
+    function fiveOf() { var i = k.notes.map(function (n) { return n.semi; }).indexOf(mod(semi + 5)); return "Ⅴ" + (chord.dom ? "7" : "") + "/" + (i >= 0 ? Theory.ROMAN[i] : roman(k, next)); }
+    if (k.minor && semi === 7 && (fam === "maj" || fam === "aug") && !halfDown) return one("other", "ハーモニックマイナーの Ⅴ(マイナーの曲で主音へ戻す、本来のドミナント)");
+    if (k.minor && semi === 11 && fam === "dim") return one("other", "ハーモニックマイナーの Ⅶ(半音上の主音へ戻る)");
+    if (!k.minor && semi === 7 && fam === "maj" && down5) return one("other", "本来の Ⅴ(主音へ戻すドミナント)に、ひねりを足した形");
+    if (chord.dom && fam === "maj" && halfDown) return one("sub", "半音下の " + next.name + " にすべり込んで解決");
+    if (domish && down5 && (t || chord.dom)) return one("sec", fiveOf() + "=次の " + next.name + " に解決", !t && semi !== 0);
+    if (fam === "dim" && chord.kind !== "m7(♭5)" && (move === 1 || move === 11)) return one("dim", "半音" + (move === 1 ? "上" : "下") + "の " + next.name + " へ、なめらかにつなぐ");
+    if (fam === "min" && next && next.dom && down5) {
+      var head = "次の " + next.name + " の前に置く Ⅱ(ツーファイブの前半)";
+      return from ? two("other", "borrow", head + "。" + nameOf(from) + "の音でもある") : one("other", head);
+    }
+    if (chord.dom && (semi === 0 || semi === 5) && (k.blues || !down5)) return one("other", "ブルースの響き(7th のまま落ち着く)");
+    if (chord.dom && semi === 1) return one("sub", "Ⅴ7 の代わりに使える形(半音下へ進んでいない)", true);
+    if (fam === "aug") return one("other", "5度を半音上げて、次へ押し出す(オーギュメント)");
+    var note = from ? nameOf(from) + "から借りた" + (!k.minor && semi === 5 && fam === "min" ? "(サブドミナントマイナー)" : "") : mode ? nameOf(mode) + "から借りた形" : "";
+    if (domish && t) {
+      var go = fiveOf() + " の形だが、" + t.chord.name + " には進んでいない";
+      return note ? two("sec", "borrow", go + "。" + note) : one("sec", go, true);
+    }
+    if (from) return one("borrow", note);
+    if (mode) return one("borrow", note + (semi === 1 ? "(ナポリ)" : ""), true);
+    if (fam === "dim") return one("dim", "となりのコードへは半音で進んでいない", true);
+    return one("other", "4つのどれにも当てはまらない");
+  }
   // chord を、キー k の中で読み解く。next は次のコード(無くてもよい)
   function explain(k, chord, next) {
     var semi = mod(chord.root - k.root), fam = chord.family;
@@ -591,6 +649,9 @@ var Harmony = (function () {
       } else o.why = "キーの外の音を使ったコード";
     }
     fill(k, o);
+    o.home = k;
+    // キーの外のコードと、キーの音だけでできた一時的な引っぱりに、役割を付ける
+    o.role = !inside ? role(k, chord, next) : o.why && next && mod(next.root - chord.root) === 5 ? { ids: ["sec"], label: ROLE.sec, reason: "次の " + next.name + " に解決" } : null;
     return o;
   }
   // 同主調から借りられる形なら働きを返す
@@ -613,7 +674,7 @@ var Harmony = (function () {
     });
     o.tones = tones; o.avoid = avoid;
   }
-  return { FUNC: FUNC, SHORT: SHORT, CHARACTER: CHARACTER, key: key, inKey: inKey, noteName: noteName, build: build, own: own, explain: explain, target: target, roman: roman };
+  return { FUNC: FUNC, ROLE: ROLE, SHORT: SHORT, CHARACTER: CHARACTER, key: key, inKey: inKey, noteName: noteName, build: build, own: own, explain: explain, target: target, roman: roman };
 })();
 
 /* ===== part:Guitar  弦とフレットの計算: 音の高さ・弾く位置・コードの押さえ方(画面を持たない) ===== */
@@ -741,6 +802,61 @@ var Guitar = (function () {
     }
     return (memo[id] = best ? result(best) : null);
   }
+  // 要る指の数(同じ一番低いフレットは、人差し指1本でまとめて押さえられる)
+  function fingers(fr, capo) {
+    var held = fr.filter(function (f) { return f > capo; });
+    if (!held.length) return 0;
+    var min = Math.min.apply(null, held), first = fr.indexOf(min), same = held.filter(function (f) { return f === min; }).length;
+    var barre = same >= 2 && fr.slice(first).every(function (f) { return f < 0 || f > capo; });
+    return barre ? 1 + held.length - same : held.length;
+  }
+  // 譜面のその小節の押さえ方。groups = 同時に弾く音 [{s, f}] の並び(弾く順)
+  // 返り: {frets:[6弦..1弦], midi, notes:[{s,f,midi,capo,tuning}]} か null。押さえ方は全部の弦を一度に鳴らす形
+  function shape(chord, tuning, capo, groups) {
+    var base = grip(chord, tuning, capo), pitch = open(tuning), pcs = chord.tones.map(function (t) { return t.pc; });
+    var full = null;
+    (groups || []).forEach(function (g) { if (g.length >= 4 && (!full || g.length > full.length)) full = g; });
+    if (full) {
+      var as = [-1, -1, -1, -1, -1, -1];
+      full.forEach(function (n) { as[n.s] = n.f; });
+      return pack(as);
+    }
+    // 弦ごとに1つ。コードの音だけを採り、定番の形と同じフレットがあればそれを選ぶ
+    var seen = [[], [], [], [], [], []];
+    (groups || []).forEach(function (g) { g.forEach(function (n) { if (pcs.indexOf(mod(pitch[n.s] + n.f)) >= 0 && seen[n.s].indexOf(n.f) < 0) seen[n.s].push(n.f); }); });
+    var held = seen.map(function (a, s) { return !a.length ? -1 : base && a.indexOf(base.frets[s]) >= 0 ? base.frets[s] : a[0]; });
+    if (held.every(function (f) { return f < 0; })) return base && pack(base.frets);
+    if (base && held.every(function (f, s) { return f < 0 || base.frets[s] === f; })) return pack(base.frets);
+    // 手が届く幅(3フレット)に収まる分を残し、残りの弦をコードの音で足す
+    var fretted = held.filter(function (f) { return f > capo; }), lo = fretted.length ? Math.min.apply(null, fretted) : capo + 1, most = -1;
+    fretted.forEach(function (x) { var c = fretted.filter(function (f) { return f >= x && f <= x + 3; }).length; if (c > most) { most = c; lo = x; } });
+    held = held.map(function (f) { return f > capo && (f < lo || f > lo + 3) ? -1 : f; });
+    var opts = held.map(function (f, s) {
+      if (f >= 0) return [f];
+      var a = [-1];
+      if (pcs.indexOf(mod(tuning[s] + capo)) >= 0) a.push(capo);
+      for (var g = lo; g <= lo + 3; g++) if (g > capo && pcs.indexOf(mod(tuning[s] + g)) >= 0) a.push(g);
+      return a;
+    });
+    var best = null, top = -1e9;
+    (function walk(fr) {
+      if (fr.length < 6) { opts[fr.length].forEach(function (f) { walk(fr.concat(f)); }); return; }
+      var on = fr.filter(function (f) { return f >= 0; }), press = fr.filter(function (f) { return f > capo; });
+      if (fingers(fr, capo) > 4 || (press.length && Math.max.apply(null, press) - Math.min.apply(null, press) > 3)) return;
+      var low = -1, lowest = 999, gaps = 0, first = -1, last = -1;
+      fr.forEach(function (f, s) { if (f < 0) return; if (first < 0) first = s; last = s; var m = pitch[s] + f; if (m < lowest) { lowest = m; low = mod(m); } });
+      for (var s = first; s <= last; s++) if (fr[s] < 0) gaps++;
+      var missing = chord.tones.filter(function (t) { return t.kind !== "fifth" && !fr.some(function (f, s) { return f >= 0 && mod(tuning[s] + f) === t.pc; }); }).length;
+      var score = (low === chord.bass ? 100 : 0) - missing * 40 + on.length * 10 - gaps * 8 - fingers(fr, capo) - press.reduce(function (a, f) { return a + f - lo; }, 0) * 0.1;
+      if (score > top) { top = score; best = fr; }
+    })([]);
+    return best ? pack(best) : base && pack(base.frets);
+    function pack(fr) {
+      var notes = [];
+      fr.forEach(function (f, s) { if (f >= 0) notes.push({ s: s, f: f, midi: pitch[s] + f, capo: capo, tuning: tuning }); });
+      return { frets: fr, midi: notes.map(function (n) { return n.midi; }), notes: notes };
+    }
+  }
   // 鳴らす音。押さえ方が見つからない調弦では、下から積む
   function voice(chord, tuning, capo) {
     var g = grip(chord, tuning, capo);
@@ -749,7 +865,7 @@ var Guitar = (function () {
     chord.tones.forEach(function (t) { if (t.pc === chord.bass) return; m += mod(t.pc - m) || 12; out.push(m); });
     return out;
   }
-  return { open: open, frets: frets, positions: positions, run: run, path: path, grip: grip, voice: voice };
+  return { open: open, frets: frets, positions: positions, run: run, path: path, grip: grip, shape: shape, voice: voice };
 })();
 
 /* ===== part:TabReader  貼られた譜面を読む: 弦:フレットの並び・文字の tab 譜・コード名の並び(画面を持たない) ===== */
@@ -1078,6 +1194,27 @@ var ChordFinder = (function () {
   return { find: find, name: name };
 })();
 
+/* ===== part:Motion  前のコードから次のコードへの動きに名前を付ける(画面を持たない) ===== */
+var Motion = (function () {
+  var mod = Theory.mod;
+  var MOVE = { 1: "半音上へ", 2: "全音上へ", 3: "短3度上へ", 4: "長3度上へ", 5: "5度下へ", 6: "増4度(反対側)へ", 7: "5度上へ", 8: "長3度下へ", 9: "短3度下へ", 10: "全音下へ", 11: "半音下へ" };
+  // list = [{chord, info}] の i 番目に来たときの動き。返り: {from:コード, text, strong} か null
+  function of(list, i) {
+    function before(j) { var name = list[j].chord.name; do j--; while (j >= 0 && list[j].chord.name === name); return j; }
+    var a = before(i);
+    if (a < 0) return null;
+    var cur = list[i].chord, p = list[a], d = mod(cur.root - p.chord.root), b = before(a), pp = b >= 0 ? list[b].chord : null;
+    function out(text, strong) { return { from: p.chord, text: text, strong: !!strong }; }
+    var lead = p.chord.family === "maj" && (p.chord.dom || p.info.func === "D");
+    if (d === 5 && pp && (pp.family === "min" || pp.family === "dim") && p.chord.family === "maj" && mod(p.chord.root - pp.root) === 5 && !cur.dom) return out("Ⅱ→Ⅴ→Ⅰ(ツーファイブワン)", true);
+    if (d === 5 && p.info.role && p.info.role.ids[0] === "sec") return out("セカンダリードミナントの解決(5度下へ)", true);
+    if (d === 11 && p.chord.dom) return out("裏コードの解決(半音下へ)", true);
+    if (d === 5 && lead) return out("ドミナントモーション(5度下へ解決)", true);
+    return out(d ? MOVE[d] : "同じ根音");
+  }
+  return { of: of };
+})();
+
 /* ===== part:Song  譜面1曲ぶんの分析: キー・小節ごとのコード・読みどころ(画面を持たない) ===== */
 var Song = (function () {
   var mod = Theory.mod;
@@ -1136,6 +1273,14 @@ var Song = (function () {
       var j = i + 1;
       while (j < flat.length && flat[j].chord.name === it.chord.name) j++;
       it.info = Harmony.explain(it.key, it.chord, flat[j] && flat[j].chord);
+    });
+    // 譜面の押さえ方と、前のコードからの動き
+    flat.forEach(function (it, i) {
+      var first = it.play[0] && it.play[0][0], e = first || ev.filter(function (x) { return x.bar === it.bar - offset - 1; })[0] || {};
+      var tuning = e.tuning || opt.tuning, capo = e.capo === undefined ? opt.capo : e.capo;
+      it.shape = Guitar.shape(it.chord, tuning, capo, it.play);
+      it.info.held = it.shape && { frets: it.shape.frets, midi: it.shape.midi, tuning: tuning, capo: capo };
+      it.info.trail = Motion.of(flat, i);
     });
     var out = { title: score.title, key: k, groups: groups, bars: bars, flat: flat, parts: parts, barred: score.barred || offset > 0, written: written, shift: shift, pcs: pcs, tab: tab, capo: opt.capo };
     out.points = Points.of(out);
@@ -1255,7 +1400,7 @@ var Played = (function () {
       });
     });
     var first = it.play[0][0];
-    return { chord: c, number: it.info.number, func: it.info.func, keyName: k.name, capo: first.capo, tuning: first.tuning, seq: seq, groups: groups };
+    return { chord: c, number: it.info.number, func: it.info.func, role: it.info.role, trail: it.info.trail, home: k, keyName: k.name, capo: first.capo, tuning: first.tuning, seq: seq, groups: groups };
   }
   return { view: view };
 })();
@@ -1361,12 +1506,12 @@ var Points = (function () {
   function outside(a) {
     var seen = {}, list = [];
     a.flat.forEach(function (x) {
-      if (!x.info.why) return;
-      var id = x.chord.name + x.info.why;
+      if (!x.info.role) return;
+      var id = x.chord.name + x.info.role.label + x.info.role.reason;
       if (seen[id]) { seen[id].at.push(x.bar); return; }
       seen[id] = { x: x, at: [x.bar] }; list.push(seen[id]);
     });
-    return list.slice(0, 8).map(function (s) { return { title: s.x.chord.name + "(" + s.x.info.number + ")", text: s.x.info.why + "(" + bars(s.at) + ")", bar: s.at[0], chord: s.x }; });
+    return list.slice(0, 8).map(function (s) { return { title: s.x.chord.name + "(" + s.x.info.number + ")", text: s.x.info.role.label + ": " + s.x.info.role.reason + "(" + bars(s.at) + ")", bar: s.at[0], chord: s.x }; });
   }
   // 主音はそのままで、使っている音にいちばん合うスケール
   function best(a) {
@@ -1429,7 +1574,7 @@ var Points = (function () {
 /* ===== part:Store  この端末に覚えておく設定と曲 ===== */
 var Store = (function () {
   var KEY = "gl_data_v1", SONGS = "gl_songs_v1", MAX = 200;
-  var DEF = { root: 0, scale: "major", label: "name", size: 3, orient: "h", tuning: [4, 9, 2, 7, 11, 4], capo: 0, pos: -1, tempo: 80, per: 1, sound: 1, theme: "auto", len: 1, hear: "tab", plabel: "chord", spread: 0 };
+  var DEF = { root: 0, scale: "major", label: "name", size: 3, orient: "h", tuning: [4, 9, 2, 7, 11, 4], capo: 0, pos: -1, tempo: 80, per: 1, sound: 1, theme: "auto", len: 1, hear: "tab", plabel: "chord", spread: 0, face: "both" };
   function int(v, lo, hi, d) { return (typeof v === "number" && v % 1 === 0 && v >= lo && v <= hi) ? v : d; }
   function one(v, list, d) { return list.indexOf(v) >= 0 ? v : d; }
   function fix(o) {
@@ -1451,7 +1596,8 @@ var Store = (function () {
       len: one(o.len, [0, 1, 2], DEF.len),
       hear: one(o.hear, ["tab", "chord"], DEF.hear),
       plabel: one(o.plabel, ["name", "chord", "scale"], DEF.plabel),
-      spread: one(o.spread, [0, 1], DEF.spread)
+      spread: one(o.spread, [0, 1], DEF.spread),
+      face: one(o.face, ["board", "cof", "both"], DEF.face)
     };
   }
   function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -1704,12 +1850,13 @@ var State = (function () {
     look: null,    // 見ているコード(Harmony.explain の結果。覚えない)
     lookId: "",    // どのボタンから見ているか
     dot: null,     // 押している丸 "弦-フレット"(覚えない)
+    base: null,    // 五度圏で度数の基準にした音(null は主音。覚えない)
     watch: function (fn) { onChange = fn; },
     key: function () { return Harmony.key(S.root, S.scale); },
     // 設定を変えて、覚えて、描き直す
     change: function (patch) { for (var k in patch) S[k] = patch[k]; Store.save(S); onChange(); },
     forget: function () { st.look = null; st.lookId = ""; st.dot = null; },
-    setKey: function (root, scale) { Player.stop(true); st.forget(); st.change({ root: root, scale: scale }); },
+    setKey: function (root, scale) { Player.stop(true); st.forget(); st.base = null; st.change({ root: root, scale: scale }); },
     setTuning: function (tuning) { Player.stop(true); st.dot = null; st.change({ tuning: tuning }); },
     setCapo: function (n) { Player.stop(true); st.dot = null; st.change({ capo: n, pos: -1 }); },
     // コードを見る。同じボタンをもう一度押すと戻る
@@ -1725,7 +1872,7 @@ var Fretboard = (function () {
   var SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
   var HEAD = 36;
   function geo(o) {
-    var v = o.orient === "v", n = o.frets || Guitar.frets(o.capo), step = 48, gap = v ? 48 : 31, side = 22, edge = v ? 26 : 18;
+    var v = o.orient === "v", n = o.frets || Guitar.frets(o.capo), step = 48, gap = v ? 48 : o.compact ? 25 : 31, side = 22, edge = v ? 26 : o.compact ? 14 : 18;
     var len = HEAD + n * step, wide = edge * 2 + 5 * gap;
     return { v: v, n: n, step: step, gap: gap, side: side, edge: edge, len: len, wide: wide, W: v ? side + wide : len + 6, H: v ? len + 6 : wide + side };
   }
@@ -1773,9 +1920,9 @@ var Fretboard = (function () {
         if (!tone) continue;
         var key = s + "-" + f, held = o.grip && o.grip[s] === f, off = o.box && (f < o.box.lo || f > o.box.hi);
         var label = o.dots ? tone.label : o.label === "degree" ? tone.degree.replace("度", "") : o.label === "role" ? tone.role : tone.name;
-        var w = label.length >= 4 ? 46 : label.length === 3 ? 42 : label.length === 2 && /[^\x00-\x7F♯♭]/.test(label) ? 32 : 28;
+        var tall = g.gap < 28 ? 23 : 28, w = label.length >= 4 ? 46 : label.length === 3 ? 42 : label.length === 2 && /[^\x00-\x7F♯♭]/.test(label) ? 32 : 28;
         out += '<g class="dot k-' + tone.kind + (tone.weak ? " weak" : "") + (off && !held ? " far" : "") + (held ? " held" : "") + (o.sel === key ? " sel" : "") + '" data-k="' + key + '">' +
-          '<rect x="' + (p[0] - w / 2) + '" y="' + (p[1] - 14) + '" width="' + w + '" height="28" rx="14"/><text x="' + p[0] + '" y="' + p[1] + '">' + label + "</text></g>";
+          '<rect x="' + (p[0] - w / 2) + '" y="' + (p[1] - tall / 2) + '" width="' + w + '" height="' + tall + '" rx="' + tall / 2 + '"/><text x="' + p[0] + '" y="' + p[1] + '">' + label + "</text></g>";
       }
     }
     return out + "</svg>";
@@ -1785,8 +1932,12 @@ var Fretboard = (function () {
 
 /* ===== part:Stage  どの画面でも上に出る指板と、いま見ている音・コードの説明 ===== */
 var Stage = (function () {
-  var tones = {}, lit = null, clear = null;
+  var tones = {}, lit = null, clear = null, wheel = false;
+  // 五度圏を出せる画面かどうか(曲の画面だけ)
+  function useWheel(on) { wheel = on; }
   function init(toKey) {
+    CircleDesk.init(function () { render(); });
+    window.addEventListener("resize", function () { if (wheel) render(); });
     Btn.add(Ui.$("stage-top"), "afterbegin", { id: "keyname", look: "quiet" }, toKey);
     clear = Btn.add(Ui.$("stage-top"), "beforeend", { id: "clearlook", cls: "u-hide", name: "コードの表示をやめる", body: "×" }, function () { Player.stop(true); State.see(null); });
     Ui.$("board").onclick = function (e) {
@@ -1825,7 +1976,7 @@ var Stage = (function () {
       var top = Math.max.apply(null, P.seq.map(function (n) { return n.f; }));
       return { tuning: P.tuning, capo: P.capo, dots: dots(P, State.s.plabel), frets: Math.max(Guitar.frets(P.capo), top), orient: State.s.orient, sel: State.dot };
     }
-    var S = State.s, L = State.look, g = L ? Guitar.grip(L.chord, S.tuning, S.capo) : null;
+    var S = State.s, L = State.look, g = L ? Jam.form(L) : null;
     return { tuning: S.tuning, capo: S.capo, tones: tones, label: S.label, orient: S.orient, sel: State.dot, box: box(), grip: g && g.frets };
   }
   function render(follow) {
@@ -1833,7 +1984,12 @@ var Stage = (function () {
     var played = !!(L && L.seq);
     tones = {};
     (played ? [] : L ? L.tones : Theory.notes(S.root, S.scale)).forEach(function (n) { if (!tones[n.pc]) tones[n.pc] = n; });
+    // 五度圏: 「両方」は、曲を鳴らしている間だけ指板の下に出す(低い画面では五度圏だけ)。押して見るときは指板と一覧のまま
+    var face = wheel ? S.face : "board", playing = Player.playing() === "through" || Player.playing() === "prog";
+    if (face === "both") face = !playing || !L ? "board" : window.innerHeight < 760 ? "cof" : "both";
+    var cof = face === "cof" || face === "both";
     var el = Ui.$("board"), keep = [el.scrollLeft, el.scrollTop], o = options();
+    o.compact = face === "both" && window.innerHeight < 900;
     el.innerHTML = Fretboard.svg(o);
     el.classList.toggle("tall", S.orient === "v");
     el.scrollLeft = keep[0]; el.scrollTop = keep[1];
@@ -1845,6 +2001,13 @@ var Stage = (function () {
     else Seg.mount(Ui.$("labelseg"), [["name", "音名"], ["degree", "度数"], ["role", "役割"]], S.label, function (v) { State.change({ label: v }); });
     list(played ? L : null);
     Ui.$("info").innerHTML = info(L);
+    Ui.show(Ui.$("faceseg"), wheel);
+    if (wheel) Seg.mount(Ui.$("faceseg"), [["board", "指板"], ["cof", "五度圏"], ["both", "両方"]], S.face, function (v) { State.s.face = v; Store.save(State.s); render(true); });
+    Ui.show(Ui.$("cofpanel"), cof);
+    Ui.show(Ui.$("board"), face !== "cof");
+    Ui.show(Ui.$("info"), !cof);
+    Ui.show(Ui.$("played"), played && !cof);
+    if (cof) CircleDesk.render(L, face === "cof");
     if (follow) {
       var held = played ? L.seq.map(function (n) { return n.f; }) : o.grip && o.grip.filter(function (f) { return f >= 0; });
       if (held && held.length) see(Math.min.apply(null, held), Math.max.apply(null, held)); else if (o.box) see(o.box.lo, o.box.hi);
@@ -1866,7 +2029,7 @@ var Stage = (function () {
     if (L && L.seq) {
       var n = State.dot && L.seq.filter(function (x) { return x.key === State.dot; })[0];
       if (n) return "<div><b>" + n.name + "</b>" + L.chord.name + " の " + n.chordDegree + (n.inChord ? "" : "(コード外)") + " ・ スケール " + n.scaleDegree + "(" + n.role + ")</div><div>" + (6 - n.s) + "弦 " + n.fret + "フレット</div>";
-      return "<div><b>" + L.chord.name + "</b>" + L.number + " " + Ui.tag(L.func) + " ・ " + L.keyName + "</div>";
+      return "<div><b>" + L.chord.name + "</b>" + L.number + " " + Ui.tag(L.func) + " ・ " + L.keyName + "</div>" + (L.role ? "<div>" + L.role.label + ": " + L.role.reason + "</div>" : "");
     }
     if (State.dot) {
       var p = State.dot.split("-"), t = tones[Theory.mod(S.tuning[+p[0]] + +p[1])];
@@ -1875,7 +2038,7 @@ var Stage = (function () {
     if (!L) return "";
     var form = S.capo ? " ・ 押さえる形 " + Points.shape(L.chord, S.capo) : "";
     return "<div><b>" + L.chord.name + "</b>" + L.number + " " + Ui.tag(L.func) + form + "</div><div>" +
-      [L.why, L.scale ? "使える音 " + L.scale.name : "", L.avoid.length ? "ぶつかりやすい音 " + L.avoid.join(" ") : ""].filter(Boolean).join(" ・ ") + "</div>";
+      [L.role ? L.role.label + ": " + L.role.reason : L.why, L.scale ? "使える音 " + L.scale.name : "", L.avoid.length ? "ぶつかりやすい音 " + L.avoid.join(" ") : ""].filter(Boolean).join(" ・ ") + "</div>";
   }
   // フレットの範囲が見える所まで動かす
   function see(lo, hi) {
@@ -1901,17 +2064,21 @@ var Stage = (function () {
     lit = s === undefined ? null : Ui.$("board").querySelector('[data-k="' + s + "-" + f + '"]');
     if (lit) { lit.classList.add("lit"); see(f, f); }
   }
-  return { init: init, render: render, light: light, lightAll: lightAll, box: box, see: see };
+  return { init: init, render: render, wheel: useWheel, light: light, lightAll: lightAll, box: box, see: see };
 })();
 
 /* ===== part:Jam  コードやスケールを鳴らして、指板に出す(画面どうしの橋渡し) ===== */
 var Jam = (function () {
   function voice(c) { return Guitar.voice(c, State.s.tuning, State.s.capo); }
+  // 譜面の押さえ方が分かっていて、調弦とカポが同じなら、その形。無ければ定番の形
+  function fromTab(info) { var h = info.held; return h && h.capo === State.s.capo && h.tuning.join() === State.s.tuning.join() ? h : null; }
+  function form(info) { return fromTab(info) || Guitar.grip(info.chord, State.s.tuning, State.s.capo); }
+  function sound(info) { var h = fromTab(info); return h ? h.midi : voice(info.chord); }
   function chord(info, id) {
     Player.stop(true); Sound.wake();
     var again = id && State.lookId === id;
     State.see(info, id);
-    if (!again) { Sound.hush(); Sound.strum(voice(info.chord)); Stage.render(true); }
+    if (!again) { Sound.hush(); Sound.strum(sound(info)); Stage.render(true); }
   }
   // 「和音の長さ」に合わせた、1つのコードの拍数(短い区切りは伸ばす)
   function hold(beats) { var n = State.s.len; return Math.max(beats, [0, 2, 3][n]) * [1, 1, 1.5][n]; }
@@ -1925,11 +2092,11 @@ var Jam = (function () {
     Stage.render(true);
     Player.play("cell", steps, { onStep: function (i) { Stage.lightAll(view.groups[i].keys, i); }, onEnd: function () { Stage.lightAll([]); } });
   }
-  // 譜面の音を順に鳴らす。steps = [{beats, notes, strum, ring, look, cell, keys, group}]
-  function tab(steps, mark) {
+  // 曲を順に鳴らす。steps = [{beats, notes, strum, ring, look, cell, keys, group}]
+  function song(name, steps, mark) {
     State.forget();
     var shown = null;
-    Player.play("song", steps, { onStep: function (i) {
+    Player.play(name, steps, { onStep: function (i) {
       var x = steps[i];
       if (x.look && x.look !== shown) { shown = x.look; State.look = x.look; State.lookId = ""; State.dot = null; Stage.render(true); }
       mark(x.cell);
@@ -1957,7 +2124,7 @@ var Jam = (function () {
     State.forget(); Stage.render(); Stage.see(box.lo, box.hi);
     Player.play(name, steps, { loop: !opt.once, from: count, onStep: function (i) { var n = way[i - count]; if (n) Stage.light(n.string, n.fret); }, onEnd: function () { Stage.light(); } });
   }
-  return { chord: chord, chords: chords, scale: scale, cell: cell, tab: tab, voice: voice, hold: hold };
+  return { chord: chord, chords: chords, scale: scale, cell: cell, song: song, voice: voice, form: form, hold: hold };
 })();
 
 /* ===== part:ScaleView  指板の画面: キー・スケール・位置・カポ・練習 ===== */
@@ -2029,22 +2196,32 @@ var Transport = (function () {
   function init() {
     Btn.add(Ui.$("transport"), "afterbegin", { id: "slow", name: "遅く", body: "−" }, function () { tempo(-5); });
     Btn.add(Ui.$("tempo"), "afterend", { id: "fast", name: "速く", body: "+" }, function () { tempo(5); });
-    Btn.add(Ui.$("transport"), "beforeend", { id: "go", look: "main", wide: true }, function () {
-      if (Player.playing()) { Player.stop(true); Stage.light(); State.see(null); return; }
-      if (view) view.main().run();
-    });
+    Ui.$("transport").insertAdjacentHTML("beforeend", '<div id="plays"></div>');
+    Btn.add(Ui.$("plays"), "beforeend", { id: "go", look: "main", wide: true }, function () { press(view.main()); });
+    Btn.add(Ui.$("plays"), "beforeend", { id: "go2", cls: "u-hide", look: "main", wide: true }, function () { press(view.main().also, true); });
+  }
+  // ボタンが2つの画面では、自分が鳴らしているときだけ「止める」。それ以外は自分の鳴らし方に切り替える
+  function press(m, second) {
+    var on = Player.playing(), two = second || view.main().also;
+    if (on && (!two || on === m.name)) { Player.stop(true); Stage.light(); State.see(null); return; }
+    m.run();
+  }
+  function face(el, m, on) {
+    el.textContent = on ? "■ 止める" : (m.plain ? "" : "▶ ") + m.label;
+    el.classList.toggle("on", on);
   }
   function tempo(d) { State.s.tempo = Math.max(40, Math.min(200, State.s.tempo + d)); Store.save(State.s); render(view); }
   function render(v) {
     view = v;
-    var m = v.main && v.main(), on = !!Player.playing();
+    var m = v.main && v.main(), on = Player.playing();
     Ui.show(Ui.$("transport"), !!m);
     if (!m) return;
     var t = typeof v.tempo === "function" ? v.tempo() : v.tempo;
     ["slow", "tempo", "fast"].forEach(function (id) { Ui.show(Ui.$(id), !!t); });
     Ui.$("tempo").textContent = "♩" + State.s.tempo;
-    Ui.$("go").textContent = on ? "■ 止める" : (m.plain ? "" : "▶ ") + m.label;
-    Ui.$("go").classList.toggle("on", on);
+    Ui.show(Ui.$("go2"), !!m.also);
+    face(Ui.$("go"), m, m.also ? on === m.name : !!on);
+    if (m.also) face(Ui.$("go2"), m.also, on === m.also.name);
   }
   return { init: init, render: render };
 })();
@@ -2221,10 +2398,10 @@ var SongView = (function () {
     if (p.scale) { State.setKey(p.scale.root, p.scale.id); return; }
     if (p.capo !== undefined) { State.setCapo(p.capo); return; }
     if (p.chord) { Jam.chord(p.chord.info, "point" + p.title); return; }
-    if (p.bar) play(p.bar, p.count || 2);
+    if (p.bar) progression(pick(p.bar, p.count || 2));
   }
   // bar 小節から count 個のコード(無ければ最後まで)
-  function play(bar, count) {
+  function pick(bar, count) {
     var sel = [], left = count || 1e9, last = "";
     a.bars.filter(function (b) { return !b.hole && b.n >= (bar || 1); }).slice(0, KEEP_BARS).forEach(function (b) {
       if (left <= 0) return;
@@ -2236,28 +2413,32 @@ var SongView = (function () {
         sel.push({ b: b, it: it });
       });
     });
-    function onCell(i) { mark(i); }
-    // 一斉はコードをまとめて鳴らす。譜面の音を書いた順に通すのは「ばらす」のとき(コードが無い曲は譜面の音)
-    var chorded = sel.some(function (x) { return x.it; });
-    if (State.s.hear === "tab" && a.tab.length && (State.s.spread || !chorded)) { Jam.tab(tabSteps(sel), onCell); return; }
-    var infos = sel.map(function (x) { return x.it && x.it.info; });
-    Jam.chords("song", infos, function (i) { return sel[i].it ? 4 / sel[i].b.items.length : 4; }, function (i) { mark(i < 0 || !sel[i].it ? -1 : a.flat.indexOf(sel[i].it)); }, false);
+    return sel;
   }
-  // 譜面の音を、小節の中で同じ間隔に並べる(譜面からは音の長さが分からないため)
-  function tabSteps(sel) {
-    var steps = [], chord = null, slow = [1, 1, 1.5][State.s.len];
+  // 通して鳴らす: 小節を押したときと同じ鳴らし方(譜面の音を書いた順)を、小節の順に続ける
+  function through(sel) {
+    var steps = [];
     sel.forEach(function (x) {
-      var it = x.it, b = x.b, cell = it ? a.flat.indexOf(it) : -1, same = it && chord === it.chord.name;
-      chord = it ? it.chord.name : chord;
-      var beats = Math.max(0.25, 4 / (b.play.length || 1)) * slow;
-      if (it && it.play.length) {
-        var v = Played.view(it);
-        v.groups.forEach(function (g, j) { steps.push({ beats: beats, notes: g.midi, strum: true, ring: j > 0 || same, look: v, cell: cell, keys: g.keys, group: j }); });
-      } else if (it) steps.push({ beats: Jam.hold(4 / b.items.length), notes: Jam.voice(it.chord), strum: true, look: it.info, cell: cell });
-      else if (b.play.length) b.play.forEach(function (p) { steps.push({ beats: beats, notes: p.notes.map(function (n) { return n.midi; }), strum: true, ring: true, cell: -1 }); });
+      var it = x.it, cell = it ? a.flat.indexOf(it) : -1;
+      if (it && it.play.length && State.s.hear === "tab") {
+        var v = Played.view(it), n = v.groups.length;
+        v.groups.forEach(function (g, j) { steps.push({ beats: j === n - 1 ? Math.max(1.2, 2.4 - 0.6 * j) : 0.6, notes: g.midi, strum: true, ring: j > 0, look: v, cell: cell, keys: g.keys, group: j }); });
+      } else if (it) steps.push({ beats: 2.4, notes: it.shape ? it.shape.midi : Jam.voice(it.chord), strum: true, look: it.info, cell: cell });
+      else if (x.b.play.length && State.s.hear === "tab") x.b.play.forEach(function (p) { steps.push({ beats: 0.6, notes: p.notes.map(function (n) { return n.midi; }), strum: true, ring: true, cell: -1 }); });
       else steps.push({ beats: 4, notes: [], cell: -1 });
     });
-    return steps;
+    if (steps.length) steps[steps.length - 1].beats = 4;
+    Jam.song("through", steps, mark);
+  }
+  // コード進行を鳴らす: 各小節の押さえ方のまま、全部の弦を一度に鳴らす
+  function progression(sel) {
+    var steps = sel.map(function (x) {
+      var it = x.it;
+      if (!it) return { beats: 4, notes: [], cell: -1 };
+      var v = it.shape && Played.view({ chord: it.chord, key: it.key, info: it.info, play: [it.shape.notes] });
+      return { beats: Jam.hold(4 / x.b.items.length), notes: it.shape ? it.shape.midi : Jam.voice(it.chord), strum: true, look: v || it.info, cell: a.flat.indexOf(it), keys: v && v.groups[0].keys, group: 0 };
+    });
+    Jam.song("prog", steps, mark);
   }
   function mark(i) {
     var old = Ui.$("bars").querySelector(".now"), el = i < 0 ? null : Ui.$("bars").querySelector('[data-i="' + i + '"]');
@@ -2348,41 +2529,106 @@ var SongView = (function () {
     }).join("");
   }
   return {
-    init: init, render: render, board: function () { return !!a; }, tempo: function () { return !!a; },
+    init: init, render: render, wheel: true, board: function () { return !!a; }, tempo: function () { return !!a; },
     main: function () {
-      if (a) return a.flat.length || a.tab.length ? { label: "通して鳴らす", run: function () { play(1); } } : null;
+      if (a) {
+        var whole = { label: "通して鳴らす", name: "through", run: function () { through(pick(1)); } };
+        var chords = { label: "コード進行を鳴らす", name: "prog", run: function () { progression(pick(1)); } };
+        if (!a.flat.length) return a.tab.length ? whole : null;
+        if (!a.tab.length) return chords;
+        whole.also = chords;
+        return whole;
+      }
       return { label: Ui.$("paste").value.trim() ? "調べる" : "貼り付けて調べる", plain: true, run: go };
     }
   };
 })();
 
-/* ===== part:Circle  五度圏の図 ===== */
+/* ===== part:Circle  五度圏の図(描くだけ) ===== */
 var Circle = (function () {
-  var C = 160, R = [152, 104, 62];
-  function at(r, deg) { var t = (deg - 90) * Math.PI / 180; return (C + r * Math.cos(t)).toFixed(1) + " " + (C + r * Math.sin(t)).toFixed(1); }
-  function wedge(r1, r2, i) { var a = i * 30 - 15, b = a + 30; return "M" + at(r1, a) + "A" + r1 + " " + r1 + " 0 0 1 " + at(r1, b) + "L" + at(r2, b) + "A" + r2 + " " + r2 + " 0 0 0 " + at(r2, a) + "Z"; }
-  // home: もとのメジャーキーの音番号。minor: いまマイナー側にいるか
-  function svg(home, minor) {
-    var out = '<svg viewBox="0 0 320 320" class="circle">';
+  var mod = Theory.mod;
+  var DEG = ["Ⅰ", "♭Ⅱ", "Ⅱ", "♭Ⅲ", "Ⅲ", "Ⅳ", "♯Ⅳ", "Ⅴ", "♭Ⅵ", "Ⅵ", "♭Ⅶ", "Ⅶ"];
+  var PARENT = { major: 0, minor: 3, harmonic: 3, melodic: 3, dorian: 10, phrygian: 8, lydian: 7, mixolydian: 5, locrian: 1 };
+  // キー k の調号がいちばん近いメジャーキーの音と、いま内側(マイナー)を主音とみるか
+  function home(k) { return { pc: mod(k.root + PARENT[k.baseId]), minor: k.minor && k.baseId !== "dorian" && k.baseId !== "phrygian" && k.baseId !== "locrian" }; }
+  function degree(pc, base) { return DEG[mod(pc - base)]; }
+  // コードが図のどこにあるか: {i:時計の位置 0〜11, ring:0 外(メジャー) / 1 内(マイナー)}
+  function place(c) {
+    var ring = c.family === "min" || c.family === "dim" ? 1 : 0;
+    return { i: mod((c.root + (ring ? 3 : 0)) * 7), ring: ring };
+  }
+  // o = {size, key:キー, base:度数の基準の音, now:コード, was:前のコード, center:[上の行, 下の行]}
+  function svg(o) {
+    var size = o.size || 320, C = size / 2, R = [C * 0.98, C * 0.70, C * 0.42], h = home(o.key);
+    var base = o.base === null || o.base === undefined ? o.key.root : o.base;
+    var now = o.now && place(o.now), was = o.was && place(o.was), hi = mod(h.pc * 7);
+    function xy(r, deg) { var t = (deg - 90) * Math.PI / 180; return [C + r * Math.cos(t), C + r * Math.sin(t)]; }
+    function at(r, deg) { var p = xy(r, deg); return p[0].toFixed(1) + " " + p[1].toFixed(1); }
+    function wedge(r1, r2, i) { var a = i * 30 - 15, b = a + 30; return "M" + at(r1, a) + "A" + r1 + " " + r1 + " 0 0 1 " + at(r1, b) + "L" + at(r2, b) + "A" + r2 + " " + r2 + " 0 0 0 " + at(r2, a) + "Z"; }
+    function is(p, i, ring) { return p && p.i === i && p.ring === ring; }
+    var out = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + " " + size + '" class="circle">', top = "";
     for (var i = 0; i < 12; i++) {
-      var pc = i * 7 % 12, d = Math.min((i - homeIndex(home) + 12) % 12, (homeIndex(home) - i + 12) % 12);
+      var pc = i * 7 % 12, d = Math.min(mod(i - hi), mod(hi - i));
       [[pc, "major"], [(pc + 9) % 12, "minor"]].forEach(function (k, ring) {
-        var on = d === 0 && (ring === 1) === minor, p = at((R[ring] + R[ring + 1]) / 2, i * 30).split(" ");
-        out += '<g class="cof' + (on ? " on" : d <= 1 ? " near" : "") + '" data-root="' + k[0] + '" data-scale="' + k[1] + '"><path d="' + wedge(R[ring], R[ring + 1], i) + '"/><text x="' + p[0] + '" y="' + p[1] + '">' + Theory.rootName(k[0], k[1]) + (ring ? "m" : "") + "</text></g>";
+        var tonic = d === 0 && (ring === 1) === h.minor, p = xy((R[ring] + R[ring + 1]) / 2, i * 30);
+        var cls = "cof" + (now ? (is(now, i, ring) ? " on" : d <= 1 ? " near" : "") : tonic ? " on" : d <= 1 ? " near" : "") + (is(was, i, ring) ? " was" : "") + (k[0] === o.base ? " base" : "");
+        var g = '<g class="' + cls + '" data-root="' + k[0] + '" data-scale="' + k[1] + '"><path d="' + wedge(R[ring], R[ring + 1], i) + '"/>' +
+          '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] - 7).toFixed(1) + '">' + Theory.rootName(k[0], k[1]) + (ring ? "m" : "") + "</text>" +
+          '<text class="deg-n" x="' + p[0].toFixed(1) + '" y="' + (p[1] + 8).toFixed(1) + '">' + degree(k[0], base) + "</text></g>";
+        if (is(was, i, ring) || is(now, i, ring)) top += g; else out += g;
       });
     }
+    out += top;
+    // 近くへの動きは矢印でも示す(中の文字に重ならないときだけ)
+    if (now && was && !(now.i === was.i && now.ring === was.ring) && Math.min(mod(now.i - was.i), mod(was.i - now.i)) <= 1) {
+      var p = xy(R[was.ring + 1] - 5, was.i * 30), q = xy(R[now.ring + 1] - 5, now.i * 30), dx = q[0] - p[0], dy = q[1] - p[1], len = Math.sqrt(dx * dx + dy * dy);
+      if (len > 6) {
+        var ux = dx / len, uy = dy / len, head = function (side) { return (q[0] - ux * 8 - uy * 5 * side).toFixed(1) + " " + (q[1] - uy * 8 + ux * 5 * side).toFixed(1); };
+        out += '<path class="arrow" d="M' + p[0].toFixed(1) + " " + p[1].toFixed(1) + "L" + q[0].toFixed(1) + " " + q[1].toFixed(1) + "M" + head(1) + "L" + q[0].toFixed(1) + " " + q[1].toFixed(1) + "L" + head(-1) + '"/>';
+      }
+    }
+    if (o.center) out += '<text class="now-name" x="' + C + '" y="' + (C - 8) + '">' + o.center[0] + '</text><text class="now-num" x="' + C + '" y="' + (C + 10) + '">' + o.center[1] + "</text>";
     return out + "</svg>";
   }
-  function homeIndex(pc) { return pc * 7 % 12; }
-  return { svg: svg };
+  return { svg: svg, home: home, degree: degree };
+})();
+
+/* ===== part:CircleDesk  指板の欄に出す五度圏: 鳴っているコードと動き、度数の基準 ===== */
+var CircleDesk = (function () {
+  var back = null;
+  function init(redraw) {
+    Ui.$("cofmini").onclick = function (e) {
+      var g = e.target.closest(".cof");
+      if (g) { State.base = +g.getAttribute("data-root"); redraw(); }
+    };
+    back = Btn.add(Ui.$("cofline"), "beforeend", { id: "cofhome", cls: "u-hide", body: "主音に戻す" }, function () { State.base = null; redraw(); });
+  }
+  // 画面の高さに合わせる(下のコードの一覧が隠れないように)
+  function size(alone) { return alone ? Math.max(232, Math.min(320, window.innerHeight - 440)) : Math.max(212, Math.min(260, window.innerHeight - 590)); }
+  function render(L, alone) {
+    var k = L && L.home || State.key(), t = L && L.trail;
+    var num = L && L.number ? L.number : "";
+    Ui.$("cofmini").innerHTML = Circle.svg({ size: size(alone), key: k, base: State.base, now: L && L.chord, was: t && t.from, center: L ? [L.chord.name, num] : null });
+    var m = Ui.$("motion");
+    m.textContent = [t ? t.from.name + " → " + L.chord.name + " " + t.text : "", L && L.role ? L.role.label : ""].filter(Boolean).join(" ・ ");
+    m.classList.toggle("strong", !!(t && t.strong));
+    Ui.show(back, State.base !== null && State.base !== k.root);
+  }
+  return { init: init, render: render };
 })();
 
 /* ===== part:TheoryView  理論の画面: いまのキーから見た関係・スケールの作り・働き・キーの外・終わり方 ===== */
 var TheoryView = (function () {
   var mod = Theory.mod, plays = [];
-  var PARENT = { major: 0, minor: 3, harmonic: 3, melodic: 3, dorian: 10, phrygian: 8, lydian: 7, mixolydian: 5, locrian: 1 };
+  var tap = "key", back = null;
   function init() {
-    Ui.$("circle").onclick = function (e) { var g = e.target.closest(".cof"); if (g) State.setKey(+g.getAttribute("data-root"), g.getAttribute("data-scale")); };
+    Ui.$("circle").onclick = function (e) {
+      var g = e.target.closest(".cof");
+      if (!g) return;
+      if (tap === "key") { State.setKey(+g.getAttribute("data-root"), g.getAttribute("data-scale")); return; }
+      State.base = +g.getAttribute("data-root"); render();
+    };
+    back = Btn.add(Ui.$("sig"), "afterend", { id: "basehome", cls: "u-hide", wide: true, body: "主音に戻す" }, function () { State.base = null; render(); });
     Btn.each(Ui.$("relkeys"), function (d) { State.setKey(+d.root, d.scale); });
     Btn.each(Ui.$("likescales"), function (d) { State.setKey(State.s.root, d.scale); Jam.scale("theory", { once: true }); });
     ["funcs", "outs", "ends", "sounds"].forEach(function (id) { Btn.each(Ui.$(id), function (d) { play(plays[+d.i], +d.i); }); });
@@ -2409,9 +2655,11 @@ var TheoryView = (function () {
     return d.length ? nm + "の" + d.join("、").replace(/を半音下げる、(?=.*を半音下げる)/g, "と").replace(/を半音上げる、(?=.*を半音上げる)/g, "と") : "";
   }
   function render() {
-    var S = State.s, k = State.key(), scale = Theory.notes(S.root, S.scale), home = mod(S.root + PARENT[k.baseId]);
+    var S = State.s, k = State.key(), scale = Theory.notes(S.root, S.scale), home = Circle.home(k).pc;
     plays = [];
-    Ui.$("circle").innerHTML = Circle.svg(home, k.minor && k.baseId !== "dorian" && k.baseId !== "phrygian" && k.baseId !== "locrian");
+    Ui.$("circle").innerHTML = Circle.svg({ size: 320, key: k, base: State.base });
+    Seg.mount(Ui.$("cofmode"), [["key", "押すとキーを変える"], ["base", "押すと度数の基準"]], tap, function (v) { tap = v; render(); });
+    Ui.show(back, State.base !== null && State.base !== k.root);
     var sig = Theory.notes(home, "major").filter(function (n) { return n.name.length > 1; }).map(function (n) { return n.name; });
     var SHARPS = "FCGDAEB";
     sig.sort(function (a, b) { return (SHARPS.indexOf(a.charAt(0)) - SHARPS.indexOf(b.charAt(0))) * (sig[0].charAt(1) === "♭" ? -1 : 1); });
@@ -2499,6 +2747,7 @@ var Nav = (function () {
     var board = now !== "set" && (!v.board || v.board());
     Ui.show(Ui.$("stage"), board);
     Ui.$("stage").classList.toggle("on-board", now === "board");
+    Stage.wheel(!!v.wheel);
     if (board) Stage.render();
     Transport.render(v);
     Ui.$("tabs").querySelectorAll("button").forEach(function (b) { var on = b.dataset.v === now; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
@@ -2514,7 +2763,7 @@ var Nav = (function () {
 
 /* ===== アプリ本体(部品をつなぐだけ) ===== */
 (function () {
-  var VER = "202612261114";
+  var VER = "202612261321";
   Sound.use(function () { return { on: State.s.sound, len: State.s.len, spread: State.s.spread }; });
   Nav.init();
   Transport.init();
