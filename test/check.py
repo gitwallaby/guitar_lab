@@ -143,7 +143,7 @@ with sync_playwright() as p:
     g.click('#labelseg button:has-text("スケール")'); ok('スケールの度数',labels()==['2','♭6','♭7','♭7'],labels())
     g.locator('#board .dot[data-k="5-1"]').click(); t=g.inner_text('#info'); ok('丸を押すと2つの度数',('G7 の ♭7度' in t and 'スケール ♭6度' in t),t)
     g.click('#bars .cell >> nth=1'); ok('もう一度押すと戻る',g.locator('#played .pn').count()==0); P()
-    g.click('#go'); g.wait_for_timeout(5200); x=P(); ok('通して譜面の音が鳴る',[a[0] for a in x[:6]]==[[48],[52],[55],[60],[50],[43,55]],x[:6])
+    g.evaluate('State.s.spread=1'); g.click('#go'); g.wait_for_timeout(5200); x=P(); g.evaluate('State.s.spread=0'); ok('ばらすなら通して譜面の音が順に鳴る',[a[0] for a in x[:6]]==[[48],[52],[55],[60],[50],[43,55]],x[:6])
     g.click('#hearseg button:has-text("コードの音")'); g.wait_for_timeout(200); P(); g.click('#bars .cell >> nth=0'); x=P(); ok('コードの音に切り替え',len(x)==1 and len(x[0][0])>=4 and g.locator('#played .pn').count()==0,x); ok('選んだ方を覚える',g.evaluate('Store.load().hear')=='chord')
     # 和音の長さ
     r=g.evaluate("()=>{Sound.wake();const t=k=>{const b=Sound.make(52,k),x=b.getChannelData(0),sr=b.sampleRate,rms=a=>{let s=0;for(let i=a;i<a+4800;i++)s+=x[i]*x[i];return Math.sqrt(s/4800)};const r0=rms(2400);let i=2400;while(i+4800<x.length&&rms(i)>r0*0.1)i+=2400;return [b.duration,i/sr]};return [t(1),t(2),t(3)]}"); print('響き(長さ秒, 1/10まで小さくなる秒)',[(round(a,1),round(b,2)) for a,b in r]); ok('長く響く',r[1][1]>r[0][1]*1.6 and r[2][1]>r[1][1]*1.25,r)
@@ -158,7 +158,8 @@ with sync_playwright() as p:
     add('試し曲',5,6,B); g.click('#back'); add('試し曲',9,10,A); g.click('#back')
     ok('同じ形でも別の小節は両方残る',len(g.evaluate('Store.songs()'))==3); t=g.inner_text('#songs'); ok('一覧に抜け',('まとめて開く' in t and '1〜10小節' in t and '抜け 3〜4小節・7〜8小節' in t),t)
     g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('つないだ順',nums()==['1','2','5','6','9','10'],nums()); ok('抜けを出す',g.locator('#bars .turn.hole').all_inner_texts()==['3〜4小節 抜け','7〜8小節 抜け']); cells=g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)'); ok('コード',cells==['C','G','Am','F','C','G'],cells)
-    g.evaluate('State.s.tempo=200'); P=lambda: g.evaluate('__p.splice(0)'); P(); g.click('#go'); g.wait_for_timeout(7600); x=P(); ok('まとめて通して鳴る(抜けは飛ばす)',len(x)==18,len(x))
+    g.evaluate('State.s.tempo=200'); P=lambda: g.evaluate('__p.splice(0)'); P(); g.click('#go'); g.wait_for_timeout(7600); x=P(); ok('まとめて通して鳴る(抜けは飛ばす・一斉は6コード)',len(x)==6 and all(len(c[0])>=3 for c in x),x)
+    g.wait_for_timeout(1500); g.evaluate('State.s.spread=1'); P(); g.click('#go'); g.wait_for_timeout(7600); x=P(); ok('ばらすなら譜面の音18個',len(x)==18,len(x)); g.evaluate('State.s.spread=0')
     for w in (360,1100):
         g.set_viewport_size({'width':w,'height':740}); z=g.evaluate(LOOK); ok(f'まとめの画面の見た目 {w}',z['over']<=0 and set(z['fs'])<={'12px','15px','22px'} and not z['low'] and not z['small'] and not z['green'],z)
     g.click('#back'); add('試し曲',2,3,B); ok('1つの画面では指定の範囲',nums()==['2','3']); g.click('#back'); g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('重なりを出す','重なり 2小節' in g.inner_text('#skipinfo') and any('重なり' in n for n in nums()),g.inner_text('#skipinfo')); cells=g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)'); ok('重なりは新しい方',cells[:3]==['C','Am','F'],cells)
@@ -175,6 +176,35 @@ with sync_playwright() as p:
     for f in ('index.html','sw.js'):
         s=open(f'{W}/{f}',encoding='utf-8').read(); v=re.search(r'\d{12}',s).group(); open(f'{W}/{f}','w',encoding='utf-8').write(s.replace(v,'209901010000'))
     g.reload(); g.wait_for_timeout(2500); ok('新しい版に自動で入れ替わる','209901010000' in g.inner_text('#ver'),g.inner_text('#ver'))
+    # 本物の音の部品で、各音がいつ鳴り始めて何秒聞こえるかを測る(開始・停止・音量下げの時刻を記録)
+    AUD='''window.__s=[];(()=>{const P=AudioContext.prototype,mk=P.createBufferSource;P.createBufferSource=function(){const c=this,src=mk.call(c),r={dur:0,start:null,cut:null};__s.push(r);
+      const st=src.start.bind(src),cn=src.connect.bind(src);src.start=t=>{r.start=t;r.dur=src.buffer.duration;st(t)};
+      src.connect=n=>{const f=n.gain.setTargetAtTime.bind(n.gain);n.gain.setTargetAtTime=(v,t,k)=>{if(r.cut===null||t<r.cut)r.cut=t;f(v,t,k)};cn(n)};return src}})()'''
+    HEARD="()=>__s.splice(0).map(r=>[r.start,Math.max(0,Math.min(r.start+r.dur,r.cut===null?1e9:Math.max(r.cut,r.start))-r.start)])"
+    def groups(x):
+        o={}
+        for st,sec in x: o.setdefault(round(st,3),[]).append(sec)
+        return sorted(o.items())
+    g=page(init=AUD); S=lambda: groups(g.evaluate(HEARD))
+    for ln,name in ((0,'短め'),(1,'ふつう'),(2,'長め')):
+        g.evaluate(f"State.s.len={ln};State.s.tempo=200"); g.click('#tabs [data-v=chords]'); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(int([1.2,1.2,1.8][ln]*2600)+300); x=S(); g.click('#go'); g.evaluate('__s.length=0')
+        hold=[1.2,1.2,1.8][ln]
+        ok(f'進行は一斉に鳴り、次のコードまで切れない({name})',len(x)>=3 and all(len(v)>=3 for t,v in x[:3]) and all(min(x[i][1])>=x[i+1][0]-x[i][0]-0.02 and abs(x[i+1][0]-x[i][0]-hold)<0.1 for i in range(2)) and min(x[0][1])>=hold-0.02,[(t,len(v),round(min(v),2)) for t,v in x[:4]])
+    g.evaluate("State.s.len=1;State.s.tempo=40"); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(600); x=S(); g.click('#go'); ok('いちばん遅くても次まで響きが足りる',min(x[0][1])>=6-0.02,x[0]); g.evaluate('__s.length=0')
+    g.click('#tabs [data-v=chords]'); g.click('#chords button >> nth=0'); g.wait_for_timeout(300); x=S(); ok('コード1つは一斉で長く響く',len(x)==1 and len(x[0][1])>=3 and min(x[0][1])>=4.7,x)
+    g.click('#gear'); ok('鳴らし方の最初は一斉',g.locator('#spreadseg .on').inner_text()=='一斉'); g.click('#spreadseg button:has-text("ばらす")'); ok('鳴らし方を覚える',g.evaluate('Store.load().spread')==1); g.reload(); ok('開き直しても同じ',g.evaluate('State.s.spread')==1)
+    g.click('#tabs [data-v=chords]'); g.evaluate('__s.length=0'); g.click('#chords button >> nth=1'); g.wait_for_timeout(300); x=S(); ok('ばらすは少しずつずれて鳴り、どれも長く響く',len(x)>=3 and all(abs(x[i+1][0]-x[i][0]-0.022)<0.004 for i in range(len(x)-1)) and min(v for t,l in x for v in l)>=4.7,x)
+    g=page(init=AUD,data=json.dumps({'len':2,'tempo':100})); ok('前の保存には一斉を足す',g.evaluate('[State.s.spread,State.s.len,State.s.tempo]')==[0,2,100])
+    g=page(init=AUD); S=lambda: groups(g.evaluate(HEARD))
+    g.click('#tabs [data-v=song]'); g.fill('#paste','| [C] 5:3 4:2 3:0 2:1 4:0 | [G7] 6:3+3:0 2:0 1:1\n| [Am] 5:0 4:2 3:2'); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate('State.s.tempo=200;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200); x=S()
+    ok('曲を通すと3コードが一斉に鳴る(最初の画面のまま)',len(x)==3 and all(len(v)>=4 for t,v in x) and all(min(x[i][1])>=x[i+1][0]-x[i][0]-0.02 for i in range(2)) and min(x[2][1])>=4.7,[(t,len(v),round(min(v),2)) for t,v in x])
+    ok('鳴らし終わると再生ボタンに戻る',g.inner_text('#go').startswith('▶'))
+    g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(500); g.click('#go'); x=g.evaluate(HEARD); ok('止めるを押すとすぐ消える',x and max(v for t,v in x)<0.8,x[:6])
+    g.evaluate('State.s.spread=1;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200); x=S(); ok('ばらす+譜面の音でも最初の音が切れない',min(v for t,l in x for v in l)>=0.23 and min(x[0][1])>=1,[(t,len(v),round(min(v),2)) for t,v in x][:8])
+    g.evaluate('State.s.spread=0;State.s.tempo=200'); g.click('#tabs [data-v=board]'); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(5200); x=g.evaluate(HEARD); ok('練習の最後の音も切らない',len(x)>6 and x[-1][1]>=2.3,x[-3:])
+    # 6音を同時に鳴らしても音が割れない(重ねた波の最大値)
+    pk=g.evaluate("()=>{Sound.wake();let top=0;for(const ms of [[40,47,52,56,59,64],[45,52,57,60,64],[43,47,50,55,59,67]]){const b=ms.map(m=>Sound.make(m,2).getChannelData(0));for(let i=0;i<20000;i++){let v=0;for(const d of b)v+=d[i];top=Math.max(top,Math.abs(v*0.62*0.55))}}return top}"); print('同時に鳴らしたときの最大値',round(pk,3)); ok('音が割れない',pk<1,pk)
+    ok('エラーなし(音)',not g.err,g.err)
     # 作りの決まり
     src=open(R+'/index.html',encoding='utf-8').read(); js=src.split('<body>')[1]; css=src.split('<style>')[1].split('</style>')[0]; rules=css[css.index('*{box-sizing'):]
     ok('ボタンは Btn だけ',js.count('<button')==1,js.count('<button')); ok('style= なし','style="' not in js); ok('色の直書きなし',not re.findall(r'#[0-9a-fA-F]{3,8}\b(?=[;}\s,"\'])',rules) and not re.search(r'["\']#[0-9a-fA-F]{3,6}["\']',js))

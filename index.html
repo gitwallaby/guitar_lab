@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>guitar_lab 版 202612252235</title>
+<title>guitar_lab 版 202612261114</title>
 <style>
 :root{
   --fs-s:12px;--fs-m:15px;--fs-l:22px; --sp-s:6px;--sp-m:10px;--sp-l:16px; --r-s:10px;--r-l:14px;
@@ -283,6 +283,8 @@ var Theme = (function () {
   <div class="seg" id="soundseg"></div>
   <span class="f">和音の長さ</span>
   <div class="seg" id="lenseg"></div>
+  <span class="f">和音の鳴らし方</span>
+  <div class="seg" id="spreadseg"></div>
   <span class="f">配色</span>
   <div class="seg" id="themeseg"></div>
   <span class="f">調弦</span>
@@ -1427,7 +1429,7 @@ var Points = (function () {
 /* ===== part:Store  この端末に覚えておく設定と曲 ===== */
 var Store = (function () {
   var KEY = "gl_data_v1", SONGS = "gl_songs_v1", MAX = 200;
-  var DEF = { root: 0, scale: "major", label: "name", size: 3, orient: "h", tuning: [4, 9, 2, 7, 11, 4], capo: 0, pos: -1, tempo: 80, per: 1, sound: 1, theme: "auto", len: 1, hear: "tab", plabel: "chord" };
+  var DEF = { root: 0, scale: "major", label: "name", size: 3, orient: "h", tuning: [4, 9, 2, 7, 11, 4], capo: 0, pos: -1, tempo: 80, per: 1, sound: 1, theme: "auto", len: 1, hear: "tab", plabel: "chord", spread: 0 };
   function int(v, lo, hi, d) { return (typeof v === "number" && v % 1 === 0 && v >= lo && v <= hi) ? v : d; }
   function one(v, list, d) { return list.indexOf(v) >= 0 ? v : d; }
   function fix(o) {
@@ -1448,7 +1450,8 @@ var Store = (function () {
       theme: one(o.theme, ["auto", "dark", "light"], DEF.theme),
       len: one(o.len, [0, 1, 2], DEF.len),
       hear: one(o.hear, ["tab", "chord"], DEF.hear),
-      plabel: one(o.plabel, ["name", "chord", "scale"], DEF.plabel)
+      plabel: one(o.plabel, ["name", "chord", "scale"], DEF.plabel),
+      spread: one(o.spread, [0, 1], DEF.spread)
     };
   }
   function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -1467,9 +1470,12 @@ var Store = (function () {
   return { load: function () { return fix(get(KEY)); }, save: function (s) { put(KEY, s); }, songs: songs, keep: keep, drop: drop };
 })();
 
-/* ===== part:Sound  弦をはじいた音を作って鳴らす(録音は使わない) ===== */
+/* ===== part:Sound  弦をはじいた音を作って鳴らす(録音は使わない)。鳴らし方は use で外から受け取る ===== */
 var Sound = (function () {
   var ctx = null, out = null, made = {}, live = [];
+  // how() は { on: 鳴らすか, len: 和音の長さ(0〜2), spread: 和音をばらすか } を返す
+  var how = function () { return { on: 1, len: 1, spread: 0 }; };
+  function use(fn) { how = fn; }
   // 指で押したときに呼ぶ(ブラウザの決まりで、押したときにしか音を始められない)
   function wake() {
     if (!ctx) {
@@ -1498,18 +1504,34 @@ var Sound = (function () {
     for (i = 0; i < fade; i++) y[n - 1 - i] *= i / fade;
     return (made[id] = buf);
   }
-  // after 秒後に鳴らす
-  function pluck(midi, after, vol, k) {
-    if (!ctx || !State.s.sound) return;
+  // buf を at の時刻に鳴らす
+  function start(buf, at, vol) {
     var src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = string(midi, k); g.gain.value = vol === undefined ? 0.8 : vol;
+    src.buffer = buf; g.gain.value = vol;
     src.connect(g); g.connect(out);
-    src.start(ctx.currentTime + Math.max(0, after || 0));
-    live.push([src, g]);
+    src.start(at);
+    live.push([src, g, at]);
     src.onended = function () { live = live.filter(function (x) { return x[0] !== src; }); };
   }
-  // 設定の「和音の長さ」: 短め=1倍、ふつう=2倍、長め=3倍
-  function strum(list, after) { list.forEach(function (m, i) { pluck(m, (after || 0) + i * 0.022, 0.62, State.s.len + 1); }); }
+  // at の時刻から、その音をすっと消す
+  function fade(x, at) { try { x[1].gain.setTargetAtTime(0, at, 0.03); x[0].stop(at + 0.2); } catch (e) {} }
+  // after 秒後に1音を鳴らす
+  function pluck(midi, after, vol, k) {
+    if (!ctx || !how().on) return;
+    start(string(midi, k), ctx.currentTime + Math.max(0, after || 0), vol === undefined ? 0.8 : vol);
+  }
+  // 和音を鳴らす。opt.hold = 次に変わるまでの秒(そこまで響く長さの音を作る)。opt.change = 鳴り始めに前の音を止める
+  // 「和音の長さ」: 短め=1倍、ふつう=2倍、長め=3倍(次まで長いときはさらに伸ばす)
+  function strum(list, after, opt) {
+    var o = how();
+    if (!ctx || !o.on) return;
+    var k = Math.max(o.len + 1, Math.ceil(((opt && opt.hold || 0) + 0.3) / 2.4));
+    // 先に全部の音を作る(作る時間で鳴り始めがずれないように)
+    var bufs = list.map(function (m) { return string(m, k); });
+    var at = ctx.currentTime + Math.max(0.01, after || 0), gap = o.spread ? 0.022 : 0;
+    if (opt && opt.change) live.forEach(function (x) { if (x[2] < at - 0.001) fade(x, at); });
+    bufs.forEach(function (b, i) { start(b, at + i * gap, 0.62); });
+  }
   function tick(after, strong) {
     if (!ctx || !State.s.sound) return;
     var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + Math.max(0, after || 0);
@@ -1519,10 +1541,10 @@ var Sound = (function () {
   // 鳴っている音をすっと消す
   function hush() {
     if (!ctx) return;
-    live.forEach(function (x) { try { x[1].gain.setTargetAtTime(0, ctx.currentTime, 0.03); x[0].stop(ctx.currentTime + 0.2); } catch (e) {} });
+    live.forEach(function (x) { fade(x, ctx.currentTime); });
     live = [];
   }
-  return { wake: wake, pluck: pluck, strum: strum, tick: tick, hush: hush, make: function (m, k) { return ctx && string(m, k); }, ctx: function () { return ctx; } };
+  return { use: use, wake: wake, pluck: pluck, strum: strum, tick: tick, hush: hush, make: function (m, k) { return ctx && string(m, k); }, ctx: function () { return ctx; } };
 })();
 
 /* ===== part:Player  決めた速さで順に鳴らす ===== */
@@ -1532,6 +1554,7 @@ var Player = (function () {
   // steps: [{beats, notes:[音の高さ], strum, tick}]。onStep(番号) は音と同時に呼ぶ。loop でくり返す
   function play(name, steps, opt) {
     stop(true);
+    Sound.hush();
     if (!steps.length) return;
     Sound.wake();
     var me = now = { name: name, timers: [], awake: null }, i = 0, at = clock() + 0.09;
@@ -1539,7 +1562,7 @@ var Player = (function () {
       if (now !== me) return;
       while (at < clock() + AHEAD) {
         if (i >= steps.length) {
-          if (!opt.loop) { me.timers.push(setTimeout(function () { if (now === me) { stop(); if (opt.onEnd) opt.onEnd(); } }, (at - clock()) * 1000 + 60)); return; }
+          if (!opt.loop) { me.timers.push(setTimeout(function () { if (now === me) { stop(false, true); if (opt.onEnd) opt.onEnd(); } }, (at - clock()) * 1000 + 60)); return; }
           i = opt.from || 0;
         }
         fire(steps[i], i, at - clock());
@@ -1550,7 +1573,7 @@ var Player = (function () {
     }
     function fire(st, n, after) {
       if (st.tick) Sound.tick(after, st.tick === 2);
-      if (st.notes && st.notes.length) { if (st.strum) { if (!st.ring) setTimeout(function () { if (now === me) Sound.hush(); }, Math.max(0, after * 1000 - 12)); Sound.strum(st.notes, after); } else st.notes.forEach(function (m) { Sound.pluck(m, after); }); }
+      if (st.notes && st.notes.length) { if (st.strum) Sound.strum(st.notes, after, { change: !st.ring, hold: st.beats * 60 / State.s.tempo }); else st.notes.forEach(function (m) { Sound.pluck(m, after); }); }
       me.timers.push(setTimeout(function () { if (now === me && opt.onStep) opt.onStep(n); }, Math.max(0, after * 1000)));
       if (me.timers.length > 60) me.timers.splice(0, 30);
     }
@@ -1558,14 +1581,15 @@ var Player = (function () {
     pump();
     onChange();
   }
-  function stop(quiet) {
+  // keepRing: 最後まで鳴らし終えたときは、残っている響きを切らない
+  function stop(quiet, keepRing) {
     if (!now) return;
     clearTimeout(now.pump); now.timers.forEach(clearTimeout);
     if (now.awake) now.awake.release().catch(function () {});
-    now = null; Sound.hush();
+    now = null; if (!keepRing) Sound.hush();
     if (!quiet) onChange();
   }
-  document.addEventListener("visibilitychange", function () { if (document.hidden) stop(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { stop(); Sound.hush(); } });
   return { play: play, stop: stop, playing: function () { return now ? now.name : ""; }, watch: function (fn) { onChange = fn; } };
 })();
 
@@ -2041,6 +2065,7 @@ var SettingsView = (function () {
     seg("orientseg", [["h", "横"], ["v", "縦"]], "orient");
     seg("soundseg", [[1, "鳴らす"], [0, "鳴らさない"]], "sound");
     seg("lenseg", [[0, "短め"], [1, "ふつう"], [2, "長め"]], "len");
+    seg("spreadseg", [[0, "一斉"], [1, "ばらす"]], "spread");
     seg("themeseg", [["auto", "端末に合わせる"], ["dark", "暗い"], ["light", "明るい"]], "theme");
     Ui.$("tuning").innerHTML = Tunings.options(S.tuning);
     var names = Fretboard.NAMES.map(function (n, i) { return [i, n]; });
@@ -2212,7 +2237,9 @@ var SongView = (function () {
       });
     });
     function onCell(i) { mark(i); }
-    if (State.s.hear === "tab" && a.tab.length) { Jam.tab(tabSteps(sel), onCell); return; }
+    // 一斉はコードをまとめて鳴らす。譜面の音を書いた順に通すのは「ばらす」のとき(コードが無い曲は譜面の音)
+    var chorded = sel.some(function (x) { return x.it; });
+    if (State.s.hear === "tab" && a.tab.length && (State.s.spread || !chorded)) { Jam.tab(tabSteps(sel), onCell); return; }
     var infos = sel.map(function (x) { return x.it && x.it.info; });
     Jam.chords("song", infos, function (i) { return sel[i].it ? 4 / sel[i].b.items.length : 4; }, function (i) { mark(i < 0 || !sel[i].it ? -1 : a.flat.indexOf(sel[i].it)); }, false);
   }
@@ -2487,7 +2514,8 @@ var Nav = (function () {
 
 /* ===== アプリ本体(部品をつなぐだけ) ===== */
 (function () {
-  var VER = "202612252235";
+  var VER = "202612261114";
+  Sound.use(function () { return { on: State.s.sound, len: State.s.len, spread: State.s.spread }; });
   Nav.init();
   Transport.init();
   Stage.init(function () { Nav.show("board"); });
