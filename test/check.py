@@ -58,7 +58,7 @@ LOOK='''()=>{const vis=e=>e.checkVisibility&&e.checkVisibility();const app=docum
    let fg,bg;if(e.namespaceURI.includes('svg')){if(e.tagName!=='text')continue;fg=rgb(c.fill);const shape=e.parentElement.querySelector('rect,path');const plate=e.parentElement.querySelector('.plate');bg=plate?rgb(getComputedStyle(plate).fill):shape&&/dot|cof/.test(e.parentElement.getAttribute('class')||'')?rgb(getComputedStyle(shape).fill):back(e.closest('div'))}else{fg=rgb(c.color);bg=back(e)}
    const q=ratio(fg,bg);if(q<4.5)o.low.push([e.textContent.slice(0,10),Math.round(q*10)/10])}
   for(const v of [c.color,c.backgroundColor,c.borderTopColor,c.fill]){if(!/^rgb/.test(v))continue;const [r,g,b,a]=rgb(v);if(a>.2&&g>r*1.25&&g>b*1.25&&g>90)o.green.push(e.tagName+v)}
-  if(e.tagName==='BUTTON'){const r=e.getBoundingClientRect();if(r.height<33.5||r.width<34)o.small.push([e.id||e.textContent.slice(0,8),Math.round(r.width),Math.round(r.height)]);if((r.right>innerWidth+1||r.left<-1)&&!e.closest('#played'))o.small.push(['はみ出し',e.textContent.slice(0,8)])}}
+  if(e.tagName==='BUTTON'){const r=e.getBoundingClientRect();if(r.height<33.5||r.width<34)o.small.push([e.id||e.textContent.slice(0,8),Math.round(r.width),Math.round(r.height)]);if((r.right>innerWidth+1||r.left<-1)&&!e.closest('#stage .bars'))o.small.push(['はみ出し',e.textContent.slice(0,8)])}}
  return o}'''
 SONG='カポ: 2\n| [G] 6:3 4:0 3:0 | [D] 4:0 3:2 2:3 | [Em] 6:0 4:2 3:0 | [C] 5:3 4:2 3:0\n| [G] 6:3 4:0 3:0 | [B7] 5:2 4:1 3:2 | [Em] 6:0 4:2 3:0 | [Cm] 5:3 4:1 3:0\n| [G] 6:3 [D/F#] 6:2 | [Em] 6:0 | [Am7] 5:0 [D7] 4:0 | [G] 6:3'
 EM='| [Am] 5:0 4:2 3:2 | [D] 4:0 3:2 2:3 | [G] 6:3 5:2 4:0 3:0 | [F#m7(b5)] 6:2 4:2 3:2 | [B7] 5:2 4:1 3:2 | [Em] 6:0 5:2 4:2'
@@ -81,6 +81,14 @@ def page(w=390,h=800,scheme='dark',data=None,url='index.html',motion='no-prefere
     if data is not None: cx.add_init_script("if(!localStorage.getItem('gl_data_v1'))localStorage.setItem('gl_data_v1',%s)"%json.dumps(data))
     if init: cx.add_init_script(init)
     g.goto(U+url); return g
+
+# 曲タブの 譜面作成(make)・譜面確認(view) へ移る。開いている曲があれば閉じない
+def side(g,m):
+    g.evaluate("""m=>{const v=e=>e&&e.checkVisibility();const $=i=>document.getElementById(i);if($('view-song').classList.contains('u-hide'))document.querySelector('#tabs [data-v=song]').click();
+     if(v($('song-menu'))){$('to-'+m).click();return}if(v($('song-out'))){if($('swap').textContent===(m==='view'?'譜面確認へ':'譜面作成へ'))$('swap').click();return}
+     if(v($('song-home'))&&(m==='make')!==v($('song-in'))){$('home').click();$('to-'+m).click()}}""",'make' if m=='make' else 'view')
+def add_song(g,text):
+    side(g,'make'); g.fill('#paste',text); g.click('#go'); g.wait_for_selector('#bars .cell'); side(g,'view')
 
 def calc():
     g=page(); new=g.evaluate(CALC)
@@ -113,17 +121,21 @@ def looks(w):
                     ok(f'読める濃さ {t} {where}',not x['low'],x['low'][:6]); ok(f'緑を使わない {t} {where}',not x['green'],x['green'][:3]); ok(f'押せる大きさ {t} {where}',not x['small'],x['small'][:6])
                 look('指板')
                 for l in ('度数','役割'): g.click(f'#labelseg button:has-text("{l}")'); look(l)
+                g.click('#board .dot >> nth=4'); look('指板の吹き出し')
                 g.click('#tabs [data-v=chords]'); g.click('#sizeseg button >> nth=1'); g.click('#chords button >> nth=1'); look('コード')
-                g.click('#tabs [data-v=song]'); look('曲の入力'); g.fill('#paste',SONG); g.click('#go'); look('曲の結果'); g.click('#bars button >> nth=5'); look('曲のコード')
-                g.click('#tabs [data-v=theory]'); look('理論'); g.click('#gear'); look('設定')
+                g.click('#showseg [data-f=cof]'); look('コードと五度圏'); g.click('#showseg [data-f=cof]')
+                g.click('#padd'); g.fill('#pname','長い名前の進行をひとつ作ってみる'); g.fill('#pseq','Ⅰmaj7 Ⅳ/Ⅵ ♭Ⅶ Ⅱm7(♭5)'); look('進行を作る'); g.click('#psave'); look('自分の進行')
+                g.click('#tabs [data-v=song]'); look('曲の入口'); g.click('#to-make'); look('曲の入力'); g.fill('#paste',SONG); g.click('#go'); look('作成の結果'); g.click('#swap'); look('曲の結果'); g.click('#bars button >> nth=5'); look('曲のコード')
+                g.click('#board .dot >> nth=0'); look('曲の吹き出し'); g.click('#back'); look('確認の一覧')
+                g.click('#gear'); look('設定')
                 ok('エラーなし '+t,not g.err,g.err)
 
 def operate():
     # 操作と、鳴らした音の記録
     g=page(init=REC); P=lambda: g.evaluate('__p.splice(0)')
-    g.locator('#board .dot').first.click(); x=P(); ok('丸を押すと鳴る',len(x)==1 and 40<=x[0][0]<=88,x); ok('丸の説明','弦' in g.inner_text('#info'))
+    g.locator('#board .dot').first.click(); x=P(); ok('丸を押すと鳴る',len(x)==1 and 40<=x[0][0]<=88,x); ok('丸の説明','弦' in g.inner_text('#bubble'))
     g.click('#notes button >> nth=2'); x=P(); ok('スケールの音を押すと鳴る',len(x)==1 and x[0][0]%12==4,x)
-    g.select_option('#capo','3'); g.locator('#board .dot[data-k="0-3"]').click(); ok('カポで高さが変わる',P()[0][0]==43); ok('カポの手前は出ない',g.locator('#board .dot[data-k="0-1"]').count()==0); ok('フレットはカポから数える','6弦 0フレット' in g.inner_text('#info'))
+    g.select_option('#capo','3'); g.locator('#board .dot[data-k="0-3"]').click(); ok('カポで高さが変わる',P()[0][0]==43); ok('カポの手前は出ない',g.locator('#board .dot[data-k="0-1"]').count()==0); ok('フレットはカポから数える','6弦 0フレット' in g.inner_text('#bubble'))
     g.select_option('#capo','0')
     g.click('#posseg button >> nth=3'); ok('位置の外は薄い',g.locator('#board .dot.far').count()>0 and g.locator('#board .dot:not(.far)').count()<30)
     g.reload(); ok('位置を覚える',g.locator('#posseg .on').inner_text()==g.evaluate("(b=>(b.lo)+'–'+b.hi)(Stage.box())"))
@@ -131,71 +143,78 @@ def operate():
     gaps=[b[1]-a[1] for a,b in zip(x,x[1:])]; ok('練習の間隔(200・1拍2音=150ms)',len(x)>8 and all(abs(d-150)<12 for d in gaps),gaps)
     lo,hi=g.evaluate("(b=>[b.lo,b.hi])(Stage.box())"); ok('練習の音はスケールの中',all(a[0]%12 in (0,2,4,5,7,9,11) for a in x)); ok('光る丸が1つ',g.locator('#board .dot.lit').count()==1)
     ok('練習は主音から',x[0][0]%12==0,x[0]); g.click('#go'); P(); g.wait_for_timeout(500); ok('止まる',not P() and g.inner_text('#go').startswith('▶'))
-    g.click('#tabs [data-v=chords]'); g.click('#chords button >> nth=4'); x=P(); ok('コードを押すと鳴る',[m%12 for m in x[0][0]].count(7)>=1 and set(m%12 for m in x[0][0])=={7,11,2},x); ok('押さえる所に印',g.locator('#board .dot.held').count()==len(x[0][0])); ok('使える音も出る',g.locator('#board .dot.weak').count()>0); ok('働きの札','緊張' in g.inner_text('#info'))
+    g.click('#tabs [data-v=chords]'); g.click('#chords button >> nth=4'); x=P(); ok('コードを押すと鳴る',[m%12 for m in x[0][0]].count(7)>=1 and set(m%12 for m in x[0][0])=={7,11,2},x); ok('押さえる所に印',g.locator('#board .dot.held').count()==len(x[0][0])); ok('使える音も出る',g.locator('#board .dot.weak').count()>0); ok('働きの札','ドミナント' in g.inner_text('#cofwords') and '使える音' in g.inner_text('#cofwords'),g.inner_text('#cofwords'))
+    ok('構成音が出る','G B D' in g.inner_text('#chords button >> nth=4'),g.inner_text('#chords button >> nth=4'))
     g.click('#chords button >> nth=4'); ok('もう一度押すと戻る',g.locator('#board .dot.held').count()==0); P()
     g.click('#progs button >> nth=1'); g.wait_for_timeout(200); ok('鳴っているコードに印',g.locator('#progs .step.now').inner_text().endswith('C')); g.wait_for_timeout(3700); x=P(); ok('進行が順に鳴る',[a[0][0]%12 for a in x[:4]]==[0,7,9,5] and abs(x[1][1]-x[0][1]-1200)<15,x[:4]); g.click('#go')
-    g.click('#tabs [data-v=theory]'); g.click('#circle .cof[data-root="7"][data-scale="major"]'); ok('五度圏でキーが変わる',g.inner_text('#keyname')=='Gメジャー'); P(); g.click('#outs button >> nth=0'); g.wait_for_timeout(300); ok('理論のコードが鳴る',len(P())>=1); g.click('#go')
+    g.click('#ckeys [data-pc="7"]'); ok('コードの画面でキーが変わる',g.inner_text('#keyname')=='Gメジャー' and g.inner_text('#chords button >> nth=0 >> b')=='G'); ok('進行もそのキーになる',g.locator('#progs .prog >> nth=1').inner_text().split()[-7::2]==['G','D','Em','C'],g.locator('#progs .prog >> nth=1').inner_text().split())
+    g.select_option('#cscale','minor'); ok('スケールも変えられる',g.inner_text('#keyname')=='Gマイナー'); g.select_option('#cscale','major')
     for s in range(12):
         for r in (0,1,6): g.evaluate(f"State.setKey({r},Theory.SCALES[{s}].id)")
-    ok('どのスケールでも理論が出る',not g.err,g.err)
+    ok('どのスケールでもコードの画面が出る',not g.err,g.err)
+    ok('タブは3つ',g.locator('#tabs button').all_inner_texts()==['指板','コード','曲'])
 
 def song():
     # 曲: 貼り付けボタン1つ・保存・開き直し・消す
     g=page(init=REC+";Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.__c=t;return Promise.resolve()},readText:()=>Promise.resolve(%s)}})"%json.dumps(SONG))
-    g.click('#tabs [data-v=song]'); g.click('#copyq'); ok('質問文のコピー','弦番号' in g.evaluate('__c')); g.click('#go'); g.wait_for_selector('#bars .cell')
+    g.click('#tabs [data-v=song]'); ok('入口はボタン2つだけ',g.locator('#view-song button:visible').all_inner_texts()==['譜面作成','譜面確認'] and not g.locator('#stage').is_visible() and not g.locator('#transport').is_visible()); g.click('#to-make'); g.click('#copyq'); ok('質問文のコピー','弦番号' in g.evaluate('__c') and 'r(4)' in g.evaluate('__c')); g.click('#go'); g.wait_for_selector('#bars .cell'); ok('作成では指板も鳴らすボタンも出ない',not g.locator('#stage').is_visible() and not g.locator('#transport').is_visible()); g.click('#swap')
     cells=g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)'); ok('カポ2の譜面が実際の音で出る',cells==['A','E','F♯m','D','A','C♯7','F♯m','Dm','A','E/G♯','F♯m','Bm7','E7','A'],cells); ok('キー',g.inner_text('#keyname')=='Aメジャー'); ok('理由','合う音 28/30' in g.inner_text('#cands') and '最後のコード' in g.inner_text('#cands'),g.inner_text('#cands'))
     t=g.inner_text('#points'); ok('読みどころ',all(w in t for w in ('ポップの定番','セカンダリードミナント','サブドミナントマイナー','ツーファイブワン')),t)
     g.evaluate('State.s.tempo=200'); P=lambda: g.evaluate('__p.splice(0)'); P(); g.click('#go'); g.wait_for_timeout(5200); x=P(); ok('通して鳴る',len(x)>=4 and g.locator('#bars .cell.now').count()==1,len(x)); g.click('#go')
-    g.click('#cands button >> nth=1'); ok('キーを選び直せる',g.inner_text('#keyname')=='F♯マイナー'); g.fill('#songname','試し<b>'); g.press('#songname','Enter'); g.reload(); g.click('#tabs [data-v=song]'); ok('曲が残る',g.inner_text('#songs .saved button >> nth=0')=='試し<b>'); g.click('#songs .saved button >> nth=0'); ok('開き直すと同じキー',g.inner_text('#keyname')=='F♯マイナー'); g.click('#back')
+    g.click('#cands button >> nth=1'); ok('キーを選び直せる',g.inner_text('#keyname')=='F♯マイナー'); g.click('#swap'); g.fill('#songname','試し<b>'); g.press('#songname','Enter'); g.reload(); side(g,'view'); ok('曲が残る',g.inner_text('#songs .saved button >> nth=0')=='試し<b>'); ok('確認の一覧には消すボタンが無い',g.locator('#songs .saved button').count()==1); g.click('#songs .saved button >> nth=0'); ok('開き直すと同じキー',g.inner_text('#keyname')=='F♯マイナー' and g.locator('#songname').get_attribute('readonly') is not None); g.click('#back'); side(g,'make')
     g.on('dialog',lambda d:d.accept()); g.click('#songs .saved button >> nth=1'); ok('消せる',g.locator('#songs .saved').count()==0)
     for t in ('','これは譜面ではない','| | |','[','| 1:0','C','Am','1:0\n1:0','|'*50,'C | % | G','[C]あ [G]い','| [N.C.] 1:3 | [C] 2:1'):
-        g.evaluate("t=>{document.getElementById('paste').value=t}",t); g.click('#go') if t else None; g.wait_for_timeout(20)
+        side(g,'make'); g.evaluate("t=>{document.getElementById('paste').value=t}",t); g.click('#go') if t else None; g.wait_for_timeout(20)
         if g.is_visible('#back'): g.click('#back')
     ok('変な入力でも止まらない',not g.err,g.err)
-    g=page(init="Object.defineProperty(navigator,'clipboard',{value:undefined});document.execCommand=()=>false"); g.click('#tabs [data-v=song]'); g.click('#copyq'); g.wait_for_timeout(100); ok('コピーできない端末では文が出る',g.is_visible('#qtext')); g.click('#go'); g.wait_for_timeout(100); ok('貼れない端末では欄へ',g.evaluate("document.activeElement.id")=='paste')
+    g=page(init="Object.defineProperty(navigator,'clipboard',{value:undefined});document.execCommand=()=>false"); side(g,'make'); g.click('#copyq'); g.wait_for_timeout(100); ok('コピーできない端末では文が出る',g.is_visible('#qtext')); g.click('#go'); g.wait_for_timeout(100); ok('貼れない端末では欄へ',g.evaluate("document.activeElement.id")=='paste')
 
 def notes():
     # 譜面の音: 押したコマの弦とフレットだけが出て、コード内とスケール内の度数が分かる
-    g=page(init=REC); g.click('#tabs [data-v=song]'); g.fill('#paste','| [C] 5:3 4:2 3:0 2:1 4:0 | [G7] 6:3+3:0 2:0 1:1\n| [Am] 5:0 4:2 3:2'); g.click('#go'); g.wait_for_selector('#bars .cell'); P=lambda: g.evaluate('__p.splice(0)'); P()
+    g=page(init=REC); add_song(g,'| [C] 5:3 4:2 3:0 2:1 4:0 | [G7] 6:3+3:0 2:0 1:1\n| [Am] 5:0 4:2 3:2'); P=lambda: g.evaluate('__p.splice(0)'); P()
     g.evaluate('State.s.tempo=200'); g.click('#bars .cell >> nth=0'); keys=sorted(g.eval_on_selector_all('#board .dot','e=>e.map(x=>x.dataset.k)')); ok('弾いた所だけ出る',keys==sorted(['1-3','2-2','3-0','4-1','2-0']),keys)
-    chips=g.eval_on_selector_all('#played .pn','e=>e.map(x=>x.innerText.replace(/\\s+/g,"/"))'); ok('一覧に弦とフレットと2つの度数',len(chips)==5 and chips[0]=='C5弦3/コード/1度/スケール/♭3度' and 'コード外' in chips[4] and '2度' in chips[4],chips)
-    g.wait_for_timeout(1800); x=P(); ok('弾く順に鳴る',[a[0] for a in x]==[[48],[52],[55],[60],[50]],x)
+    def tap(k): g.click(f'#board .dot[data-k="{k}"]'); return g.inner_text('#bubble').replace('\n','/')
+    ok('音の札は出ない',g.locator('#played').count()==0 and not g.locator('#bubble').is_visible()); t=tap('1-3'); ok('丸を押すと吹き出しに弦とフレットと2つの度数',t=='C/C の 1度/スケール ♭3度(暗さ)/5弦 3フレット',t); t=tap('2-0'); ok('コードに無い音の読み','コード外' in t and '2度' in t,t); g.click('#bubble'); ok('吹き出しは閉じられる',not g.locator('#bubble').is_visible())
+    g.wait_for_timeout(1800); x=[a for a in P() if isinstance(a[0],list)]; ok('弾く順に鳴る',[a[0] for a in x]==[[48],[52],[55],[60],[50]],x)
     labels=lambda: sorted(g.eval_on_selector_all('#board .dot text','e=>e.map(x=>x.textContent)'))
     ok('コード内の度数',labels()==['1','1','2','3','5'],labels()); g.click('#labelseg button:has-text("音名")'); ok('音名',labels()==['C','C','D','E','G'],labels())
-    g.click('#labelseg button:has-text("コード")'); g.click('#bars .cell >> nth=1'); c=g.eval_on_selector_all('#played .pn','e=>e.map(x=>x.innerText.replace(/\\s+/g,"/"))'); ok('G7の中の度数とキーの中の度数',c[0]=='G6弦3/コード/1度/スケール/♭7度' and c[3]=='F1弦1/コード/♭7度/スケール/♭6度',c)
+    g.click('#labelseg button:has-text("コード")'); g.click('#bars .cell >> nth=1'); c=[tap('0-3'),tap('5-1')]; ok('G7の中の度数とキーの中の度数',c[0]=='G/G7 の 1度/スケール ♭7度(渋み)/6弦 3フレット' and c[1].startswith('F/G7 の ♭7度/スケール ♭6度'),c); g.click('#bubble')
     g.click('#labelseg button:has-text("スケール")'); ok('スケールの度数',labels()==['2','♭6','♭7','♭7'],labels())
-    g.locator('#board .dot[data-k="5-1"]').click(); t=g.inner_text('#info'); ok('丸を押すと2つの度数',('G7 の ♭7度' in t and 'スケール ♭6度' in t),t)
-    g.click('#bars .cell >> nth=1'); ok('もう一度押すと戻る',g.locator('#played .pn').count()==0); P()
+    g.locator('#board .dot[data-k="5-1"]').click(); t=g.inner_text('#bubble'); ok('丸を押すと2つの度数',('G7 の ♭7度' in t and 'スケール ♭6度' in t),t)
+    g.click('#bars .cell >> nth=1'); ok('もう一度押すと戻る',not g.locator('#cofpanel').is_visible() and not g.locator('#bubble').is_visible()); P()
     g.click('#go'); g.wait_for_timeout(5200); x=P(); ok('通して鳴らすは譜面の音が順に鳴る',[a[0] for a in x[:6]]==[[48],[52],[55],[60],[50],[43,55]],x[:6])
-    g.click('#hearseg button:has-text("コードの音")'); g.wait_for_timeout(200); P(); g.click('#bars .cell >> nth=0'); x=P(); ok('コードの音に切り替え',len(x)==1 and len(x[0][0])>=4 and g.locator('#played .pn').count()==0,x); ok('選んだ方を覚える',g.evaluate('Store.load().hear')=='chord')
+    g.click('#hearseg button:has-text("コードの音")'); g.wait_for_timeout(200); P(); g.click('#bars .cell >> nth=0'); x=P(); ok('コードの音に切り替え',len(x)==1 and len(x[0][0])>=4 and g.locator('#board .dot.held').count()>0,x); ok('選んだ方を覚える',g.evaluate('Store.load().hear')=='chord')
 
 def twoways():
     # 2つの鳴らし方・キーの外の役割・五度圏の連動
-    g=page(init=REC); g.click('#tabs [data-v=song]'); g.fill('#paste',SONG); g.click('#go'); g.wait_for_selector('#bars .cell'); P=lambda: [a[0] for a in g.evaluate('__p.splice(0)')]; P()
+    g=page(init=REC); add_song(g,SONG); P=lambda: [a[0] for a in g.evaluate('__p.splice(0)')]; P()
+    on=lambda: [g.locator(i).is_visible() for i in ('#board','#cofmini','#bars')]
+    ok('出し分けのボタンは3つ',g.locator('#showseg button').all_inner_texts()==['指板','五度圏','コード進行']); ok('はじめは五度圏なし',on()==[True,False,True],on())
+    ok('コード進行は指板のすぐ下',g.evaluate("document.getElementById('bars').previousElementSibling.id")=='board')
+    for f,want in (('board',[False,False,True]),('prog',[False,False,False]),('cof',[False,True,False]),('board',[True,True,False]),('prog',[True,True,True]),('cof',[True,False,True])):
+        g.click(f'#showseg [data-f={f}]'); ok(f'出し分け {f} {want}',on()==want,on())
     ok('鳴らすボタンが2つ',g.locator('#plays button').all_inner_texts()==['▶ 通して鳴らす','▶ コード進行を鳴らす'],g.locator('#plays button').all_inner_texts())
     ok('鳴らす前は指板のまま',g.locator('#board').is_visible() and not g.locator('#cofpanel').is_visible())
     g.evaluate('State.s.tempo=120'); g.click('#go2'); g.wait_for_timeout(900); x=P(); held=g.evaluate('State.look.seq.map(n=>n.midi)'); ok('コード進行は譜面の押さえ方で全部の弦を一度に',x[0]==[45,49,52,57,61,69]==held,(x[:1],held))
-    ok('指板は押さえる所だけ',g.locator('#board .dot').count()==6,g.locator('#board .dot').count()); ok('鳴らしている間は五度圏が出る',g.locator('#cofmini svg').count()==1 and g.locator('#board').is_visible())
+    ok('指板は押さえる所だけ',g.locator('#board .dot').count()==6,g.locator('#board .dot').count()); ok('鳴らしても、選んでいなければ五度圏は出ない',not g.locator('#cofmini').is_visible() and g.locator('#board').is_visible() and g.locator('#cofwords').is_visible()); g.click('#showseg [data-f=cof]'); g.wait_for_timeout(100); ok('選ぶと五度圏が出る',g.locator('#cofmini svg').count()==1)
     ok('五度圏の真ん中にコード',g.text_content('#cofmini .now-name')=='A' and g.locator('#cofmini .cof.on[data-root="9"][data-scale="major"]').count()==1)
     g.wait_for_timeout(1300); ok('前からの動き',g.inner_text('#motion').startswith('A → E '),g.inner_text('#motion')); ok('前のコードにも印',g.locator('#cofmini .cof.was').count()==1)
     ok('自分のボタンだけ止める表示',g.locator('#plays button').all_inner_texts()==['▶ 通して鳴らす','■ 止める']); P()
     g.click('#go'); g.wait_for_timeout(700); x=P(); ok('通して鳴らすへ切り替え(1音ずつ)',x and all(len(c)==1 for c in x) and x[0]==[45],x); ok('切り替え後の表示',g.locator('#plays button').all_inner_texts()==['■ 止める','▶ コード進行を鳴らす']); ok('鳴っている小節が光る',g.locator('#bars .cell.now').count()==1)
-    g.click('#go'); g.wait_for_timeout(200); P(); ok('止めると指板に戻る',not g.locator('#cofpanel').is_visible() and g.locator('#plays button').all_inner_texts()==['▶ 通して鳴らす','▶ コード進行を鳴らす'])
+    g.click('#go'); g.wait_for_timeout(200); P(); ok('止めても、選んだ五度圏は残る',g.locator('#cofmini').is_visible() and g.locator('#plays button').all_inner_texts()==['▶ 通して鳴らす','▶ コード進行を鳴らす'])
     g.click('#bars .cell >> nth=0'); g.wait_for_timeout(2500); tap=P(); g.evaluate('State.s.tempo=120'); g.click('#go'); g.wait_for_timeout(1500); ok('通して鳴らすはタップと同じ音',P()[:len(tap)]==tap,tap); g.click('#go')
-    g.click('#faceseg button:has-text("五度圏")'); g.click('#bars .cell >> nth=5'); ok('五度圏だけの表示',g.locator('#cofmini svg').is_visible() and not g.locator('#board').is_visible()); ok('セカンダリードミナントの表示','セカンダリードミナント' in g.inner_text('#cofwords'),g.inner_text('#cofwords'))
+    g.click('#showseg [data-f=board]'); g.click('#bars .cell >> nth=5'); ok('五度圏だけの表示',g.locator('#cofmini svg').is_visible() and not g.locator('#board').is_visible()); ok('セカンダリードミナントの表示','セカンダリードミナント' in g.inner_text('#cofwords'),g.inner_text('#cofwords'))
     ok('主音に戻すは選ぶまで出ない',not g.locator('#cofhome').is_visible()); g.click('#cofmini .cof[data-root="4"][data-scale="major"]'); d=lambda sel: g.text_content(sel+' .cof[data-scale="major"][data-root="9"] .deg-n'); ok('押した所が基準の度数',d('#cofmini')=='Ⅳ' and g.text_content('#cofmini .cof[data-root="4"][data-scale="major"] .deg-n')=='Ⅰ' and g.locator('#cofhome').is_visible(),d('#cofmini'))
-    ok('キーは変わらない',g.inner_text('#keyname')=='Aメジャー'); g.click('#cofhome'); ok('主音に戻す',d('#cofmini')=='Ⅰ' and not g.locator('#cofhome').is_visible()); ok('表示の選び方を覚える',g.evaluate('Store.load().face')=='cof')
-    g.click('#tabs [data-v=theory]'); g.click('#cofmode button >> nth=1'); g.click('#circle .cof[data-root="7"][data-scale="major"]'); ok('理論の画面の度数の基準',d('#circle')=='Ⅱ' and g.inner_text('#keyname')=='Aメジャー' and g.locator('#basehome').is_visible(),d('#circle')); g.click('#basehome'); ok('理論の主音に戻す',d('#circle')=='Ⅰ')
-    g.click('#cofmode button >> nth=0'); g.click('#circle .cof[data-root="7"][data-scale="major"]'); ok('キーを変える方も残る',g.inner_text('#keyname')=='Gメジャー')
+    ok('キーは変わらない',g.inner_text('#keyname')=='Aメジャー'); g.click('#cofhome'); ok('主音に戻す',d('#cofmini')=='Ⅰ' and not g.locator('#cofhome').is_visible()); g.reload(); side(g,'view'); g.click('#songs .saved button >> nth=0'); g.wait_for_selector('#bars .cell'); ok('表示の選び方を覚える',on()==[False,True,True],on()); g.click('#showseg [data-f=board]')
     r=g.evaluate("(l=>{const k=Harmony.key(0,'major');return l.map(([a,b])=>{const x=Harmony.explain(k,Chord.parse(a),Chord.parse(b));return x.role?x.role.ids.join('+')+(x.role.label.includes('?')?'?':''):''})})",[['D7','G'],['E','Am'],['Fm','C'],['B♭','C'],['Db7','C'],['C#dim7','Dm'],['D','F'],['E7','F'],['F#','B'],['G7','C'],['Am','D7']])
     ok('キーの外の役割の分け方',r==['sec','sec','borrow','borrow','sub','dim','sec+borrow?','sec?','other','',''],r)
     m=g.evaluate("(l=>{const k=Harmony.key(0,'major');return l.map(ns=>{const cs=ns.map(n=>Chord.parse(n)),a=cs.map((c,i)=>({chord:c,info:Harmony.explain(k,c,cs[i+1])}));return Motion.of(a,a.length-1).text})})",[['Dm7','G7','C'],['G7','C'],['D7','G'],['Db7','C'],['C','F'],['C','D']])
     ok('動きの名前',[s[:4] for s in m]==['Ⅱ→Ⅴ→','ドミナン','セカンダ','裏コード','5度下へ','全音上へ'],m)
     for w,h in ((360,800),(412,915),(390,640),(1100,800)):
-        g.set_viewport_size({'width':w,'height':h}); g.click('#tabs [data-v=song]')
-        if not g.locator('#bars .cell').count(): g.fill('#paste',SONG); g.click('#go')
-        for face in ('両方','五度圏'):
-            g.click(f'#faceseg button:has-text("{face}")'); g.click('#go2'); g.wait_for_timeout(700); z=g.evaluate(LOOK); s=g.evaluate("document.getElementById('bottom').getBoundingClientRect().top-document.getElementById('stage').getBoundingClientRect().bottom")
+        g.set_viewport_size({'width':w,'height':h})
+        for face in ('指板と五度圏','五度圏'):
+            if g.locator('#board').is_visible()!=(face=='指板と五度圏'): g.click('#showseg [data-f=board]')
+            g.click('#go2'); g.wait_for_timeout(700); z=g.evaluate(LOOK); s=g.evaluate("document.getElementById('bottom').getBoundingClientRect().top-document.getElementById('stage').getBoundingClientRect().bottom")
             ok(f'五度圏の見た目 {w}x{h} {face}',z['over']<=0 and set(z['fs'])<={'12px','15px','22px'} and not z['low'] and not z['small'] and not z['green'],z); ok(f'下の一覧が隠れきらない {w}x{h} {face}',s>=60,s); g.click('#go2')
     ok('エラーなし(五度圏)',not g.err,g.err)
 
@@ -207,24 +226,25 @@ def ring():
 
 def parts():
     # 曲の部分を小節で登録して、まとめる
-    g=page(init=REC+";Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.__c=t;return Promise.resolve()},readText:()=>Promise.reject()}})"); g.click('#tabs [data-v=song]')
+    g=page(init=REC+";Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{window.__c=t;return Promise.resolve()},readText:()=>Promise.reject()}})"); side(g,'make')
     def add(name,a,b,text):
-        g.fill('#fname',name); g.fill('#ffrom',str(a)); g.fill('#fto',str(b)); g.fill('#paste',text); g.click('#go'); g.wait_for_selector('#bars .cell')
+        side(g,'make'); g.fill('#fname',name); g.fill('#ffrom',str(a)); g.fill('#fto',str(b)); g.fill('#paste',text); g.click('#go'); g.wait_for_selector('#bars .cell')
     g.fill('#fname','試し曲'); g.fill('#ffrom','9'); g.fill('#fto','12'); g.click('#copyq'); q=g.evaluate('__c'); ok('質問文に曲名と小節',('曲名: 試し曲' in q and '小節: 9-12' in q and '9〜12小節目' in q and '弦番号' in q),q[:80])
     A='| [C] 5:3 4:2 3:0\n| [G] 6:3 4:0 3:0'; B='| [Am] 5:0 4:2 3:2\n| [F] 4:3 3:2 2:1'
     add('試し曲',1,2,A); nums=lambda: g.eval_on_selector_all('#bars .bar .num','e=>e.map(x=>x.textContent)'); ok('指定した小節番号',nums()==['1','2'],nums()); ok('範囲の欄',g.input_value('#sfrom')=='1' and g.input_value('#sto')=='2'); g.click('#back'); ok('入力は空に戻る',g.input_value('#fname')=='' and g.input_value('#paste')=='')
     add('試し曲',5,6,B); g.click('#back'); add('試し曲',9,10,A); g.click('#back')
     ok('同じ形でも別の小節は両方残る',len(g.evaluate('Store.songs()'))==3); t=g.inner_text('#songs'); ok('一覧に抜け',('まとめて開く' in t and '1〜10小節' in t and '抜け 3〜4小節・7〜8小節' in t),t)
     g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('つないだ順',nums()==['1','2','5','6','9','10'],nums()); ok('抜けを出す',g.locator('#bars .turn.hole').all_inner_texts()==['3〜4小節 抜け','7〜8小節 抜け']); cells=g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)'); ok('コード',cells==['C','G','Am','F','C','G'],cells)
-    g.evaluate('State.s.tempo=200'); P=lambda: g.evaluate('__p.splice(0)'); P(); g.click('#go2'); g.wait_for_timeout(7600); x=P(); ok('コード進行を鳴らす(抜けは飛ばす・一斉は6コード)',len(x)==6 and all(len(c[0])>=3 for c in x),x)
+    g.click('#swap'); g.evaluate('State.s.tempo=200'); P=lambda: g.evaluate('__p.splice(0)'); P(); g.click('#go2'); g.wait_for_timeout(7600); x=P(); ok('コード進行を鳴らす(抜けは飛ばす・一斉は6コード)',len(x)==6 and all(len(c[0])>=3 for c in x),x)
     g.wait_for_timeout(1500); P(); g.click('#go'); g.wait_for_timeout(7600); x=P(); ok('通して鳴らすは譜面の音18個',len(x)==18 and all(len(c[0])==1 for c in x),len(x))
     for w in (360,1100):
         g.set_viewport_size({'width':w,'height':740}); z=g.evaluate(LOOK); ok(f'まとめの画面の見た目 {w}',z['over']<=0 and set(z['fs'])<={'12px','15px','22px'} and not z['low'] and not z['small'] and not z['green'],z)
+    g.click('#swap')
     g.click('#back'); add('試し曲',2,3,B); ok('1つの画面では指定の範囲',nums()==['2','3']); g.click('#back'); g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('重なりを出す','重なり 2小節' in g.inner_text('#skipinfo') and any('重なり' in n for n in nums()),g.inner_text('#skipinfo')); cells=g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)'); ok('重なりは新しい方',cells[:3]==['C','Am','F'],cells)
     g.fill('#songname','別の名前'); g.press('#songname','Enter'); ok('名前は部分ぜんぶに付く',all(s['name']=='別の名前' for s in g.evaluate('Store.songs()')))
     g.click('#back'); add('番号だけ',3,'',A); ok('終了は読めた数から',g.input_value('#sto')=='4'); g.fill('#sto','8'); g.press('#sto','Tab'); ok('数が違えば知らせる','読めた小節 2(指定 6)' in g.inner_text('#skipinfo'),g.inner_text('#skipinfo')); g.click('#back')
-    g.fill('#paste','曲名: 返事から\n小節: 17-18\n'+A); g.click('#go'); g.wait_for_selector('#bars .cell'); ok('返事の小節を読む',nums()==['17','18'] and g.input_value('#songname')=='返事から')
-    g.click('#back'); g.fill('#paste','| [E] 1:19 2:17 3:16'); g.click('#go'); g.wait_for_selector('#bars .cell'); g.click('#bars .cell >> nth=0'); ok('15より上の音も指板に出る',g.locator('#board .dot').count()==3); ok('エラーなし(譜面の音)',not g.err,g.err)
+    side(g,'make'); g.fill('#paste','曲名: 返事から\n小節: 17-18\n'+A); g.click('#go'); g.wait_for_selector('#bars .cell'); ok('返事の小節を読む',nums()==['17','18'] and g.input_value('#songname')=='返事から')
+    g.click('#back'); add_song(g,'| [E] 1:19 2:17 3:16'); g.click('#bars .cell >> nth=0'); ok('15より上の音も指板に出る',g.locator('#board .dot').count()==3); ok('エラーなし(譜面の音)',not g.err,g.err)
 
 def settings():
     # 音なし・動きを減らす・配色
@@ -239,9 +259,15 @@ def settings():
 
 def sound1():
     g=page(init=AUD); S=lambda: groups(g.evaluate(HEARD))
+    g.click('#tabs [data-v=chords]')
+    ok('1コードの長さを選べる',g.locator('#beatseg button').all_inner_texts()==['1拍','2拍','4拍','8拍'] and g.locator('#beatseg .on').inner_text()=='4拍')
+    for i,n in ((0,1),(1,2),(3,8)):
+        g.evaluate("State.s.tempo=200;__s.length=0"); g.click(f'#beatseg button >> nth={i}'); g.click('#go'); g.wait_for_timeout(int(n*0.3*2400)+300); x=S(); g.click('#go'); g.evaluate('__s.length=0')
+        ok(f'1コード {n}拍',len(x)>=2 and abs(x[1][0]-x[0][0]-n*0.3)<0.06,[t for t,v in x[:3]])
+    g.click('#beatseg button >> nth=2')
     for ln,name in ((0,'短め'),(1,'ふつう'),(2,'長め')):
-        g.evaluate(f"State.s.len={ln};State.s.tempo=200"); g.click('#tabs [data-v=chords]'); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(int([1.2,1.2,1.8][ln]*2600)+300); x=S(); g.click('#go'); g.evaluate('__s.length=0')
-        hold=[1.2,1.2,1.8][ln]
+        g.evaluate(f"State.s.len={ln};State.s.tempo=200"); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(int(1.2*2600)+300); x=S(); g.click('#go'); g.evaluate('__s.length=0')
+        hold=1.2
         ok(f'進行は一斉に鳴り、次のコードまで切れない({name})',len(x)>=3 and all(len(v)>=3 for t,v in x[:3]) and all(min(x[i][1])>=x[i+1][0]-x[i][0]-0.02 and abs(x[i+1][0]-x[i][0]-hold)<0.1 for i in range(2)) and min(x[0][1])>=hold-0.02,[(t,len(v),round(min(v),2)) for t,v in x[:4]])
     g.evaluate("State.s.len=1;State.s.tempo=40"); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(600); x=S(); g.click('#go'); ok('いちばん遅くても次まで響きが足りる',min(x[0][1])>=6-0.02,x[0]); g.evaluate('__s.length=0')
     g.click('#tabs [data-v=chords]'); g.click('#chords button >> nth=0'); g.wait_for_timeout(300); x=S(); ok('コード1つは一斉で長く響く',len(x)==1 and len(x[0][1])>=3 and min(x[0][1])>=4.7,x)
@@ -251,7 +277,7 @@ def sound1():
 
 def sound2():
     g=page(init=AUD); S=lambda: groups(g.evaluate(HEARD))
-    g.click('#tabs [data-v=song]'); g.fill('#paste','| [C] 5:3 4:2 3:0 2:1 4:0 | [G7] 6:3+3:0 2:0 1:1\n| [Am] 5:0 4:2 3:2'); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate('State.s.tempo=200;__s.length=0'); g.click('#go2'); g.wait_for_timeout(4200); x=S()
+    add_song(g,'| [C] 5:3 4:2 3:0 2:1 4:0 | [G7] 6:3+3:0 2:0 1:1\n| [Am] 5:0 4:2 3:2'); g.evaluate('State.s.tempo=200;__s.length=0'); g.click('#go2'); g.wait_for_timeout(4200); x=S()
     ok('コード進行を鳴らすと3コードが一斉に鳴る(最初の画面のまま)',len(x)==3 and all(len(v)>=4 for t,v in x) and all(min(x[i][1])>=x[i+1][0]-x[i][0]-0.02 for i in range(2)) and min(x[2][1])>=4.7,[(t,len(v),round(min(v),2)) for t,v in x])
     ok('鳴らし終わると再生ボタンに戻る',g.inner_text('#go2').startswith('▶'))
     g.evaluate('__s.length=0'); g.click('#go2'); g.wait_for_timeout(500); g.click('#go2'); x=g.evaluate(HEARD); ok('止めるを押すとすぐ消える',x and max(v for t,v in x)<0.8,x[:6])
@@ -259,6 +285,10 @@ def sound2():
     g.evaluate('State.s.spread=0;State.s.tempo=200'); g.click('#tabs [data-v=board]'); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(5200); x=g.evaluate(HEARD); ok('練習の最後の音も切らない',len(x)>6 and x[-1][1]>=2.3,x[-3:])
     # 6音を同時に鳴らしても音が割れない(重ねた波の最大値)
     pk=g.evaluate("()=>{Sound.wake();let top=0;for(const ms of [[40,47,52,56,59,64],[45,52,57,60,64],[43,47,50,55,59,67]]){const b=ms.map(m=>Sound.make(m,2).getChannelData(0));for(let i=0;i<20000;i++){let v=0;for(const d of b)v+=d[i];top=Math.max(top,Math.abs(v*0.62*0.55))}}return top}"); print('同時に鳴らしたときの最大値',round(pk,3)); ok('音が割れない',pk<1,pk)
+    # 同じ弦で次の音が鳴るまで伸び、次の音で止まる。ほかの弦は鳴り続ける
+    g=page(init=AUD); add_song(g,'| 6:3 5:2 6:5 4:2'); g.evaluate('State.s.tempo=120;__s.length=0'); g.click('#go'); g.wait_for_timeout(3600); x=g.evaluate(HEARD); t0=x[0][0]
+    got=[(round((t-t0)/0.3),round(v,1)) for t,v in x]; print('弦ごとの伸び(何番目, 秒)',got)
+    ok('同じ弦の次の音で止まる',abs(x[0][1]-0.6)<0.08,got); ok('ほかの弦は約1小節(4拍)伸びる',all(abs(v-2.0)<0.15 for t,v in x[1:]),got)
     ok('エラーなし(音)',not g.err,g.err)
 
 def motion():
@@ -280,28 +310,27 @@ def motion():
     r=g.evaluate("()=>{const c=Chord.parse('G'),n=(m,g,i)=>({midi:m,group:g,inChord:i}),go=ms=>{const gs=ms.map(m=>({midi:[m[0]]})),seq=ms.map((m,i)=>n(m[0],i,m[1]));return Tension.read(c,seq,gs,seq[1])};return [go([[55,true],[57,false],[59,true]]),go([[55,true],[57,false],[55,true]]),go([[55,true],[56,false],[55,true]])]}")
     ok('経過音と刺繍音',r==['add9 または 経過音','add9 または 刺繍音','刺繍音'],r)
     # 切り替えの間は、小節の中の間と同じ
-    g.click('#tabs [data-v=song]'); g.fill('#paste','| [C] 5:3 4:2 3:0 2:1 | [G] 6:3 5:2 4:0 3:0 | [Am] 5:0 4:2 3:2 2:1'); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate('State.s.tempo=120;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200)
+    add_song(g,'| [C] 5:3 4:2 3:0 2:1 | [G] 6:3 5:2 4:0 3:0 | [Am] 5:0 4:2 3:2 2:1'); g.evaluate('State.s.tempo=120;__s.length=0'); g.click('#go'); g.wait_for_timeout(4200)
     t=[x for x,_ in groups(g.evaluate(HEARD))]; d=[round(t[i+1]-t[i],3) for i in range(len(t)-1)]; ok('場面の切り替えに余分な間が無い',len(d)>=8 and all(abs(v-0.3)<0.02 for v in d[:8]),d)
 
 def wheel(w,h):
-    # コードを鳴らす間は、どの鳴らし方でも五度圏が出る
-    if 1:
-        g=page(init=REC); g.set_viewport_size({'width':w,'height':h})
-        cof=lambda: g.evaluate("(()=>{const e=document.querySelector('#cofmini svg');if(!e||!e.getClientRects().length)return false;const r=e.getBoundingClientRect(),low=document.getElementById('bottom').getBoundingClientRect().top;return r.top>=0&&r.bottom<=low})()")
-        gone=lambda: not g.locator('#cofpanel').is_visible()
-        g.click('#tabs [data-v=song]'); g.fill('#paste',EM); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate("State.s.face='board';State.s.tempo=60")
-        for hear in ('譜面の音','コードの音'):
-            g.click(f'#hearseg button:has-text("{hear}")'); g.click('#bars .cell >> nth=2'); g.wait_for_timeout(500); ok(f'小節を押すと五度圏({hear}) {w}x{h}',cof()); g.click('#clearlook'); ok(f'やめると戻る({hear}) {w}x{h}',gone())
-        for b,name in (('#go','通して'),('#go2','コード進行')):
-            g.click(b); g.wait_for_timeout(500); ok(f'{name}は「指板」でも五度圏 {w}x{h}',cof()); g.click(b); g.wait_for_timeout(150); ok(f'{name}を止めると戻る {w}x{h}',gone())
-        tt=g.locator('#points').inner_text(); ok(f'読みどころに3つの進行 {w}x{h}',all(x in tt for x in ('平行調のⅡ→Ⅴ→Ⅰ(一時的な解決)','Am → D → G','マイナーⅡ→Ⅴ→Ⅰ(本家の解決)','F♯m7(♭5) → B7 → Em','解決感が強い・哀愁','平行調のGメジャー基準','和声的短音階からの借用')),tt)
-        g.evaluate('State.s.tempo=120'); g.click('#points button >> nth=0'); g.wait_for_timeout(500); ok(f'読みどころを押すと五度圏 {w}x{h}',cof()); g.wait_for_timeout(4200); w3=g.inner_text('#cofwords'); ok(f'3つまとめて出す {w}x{h}','Am → D → G 平行調' in w3 and '解決感が強い' in w3,w3)
-        g.evaluate('Player.stop()'); g.click('#tabs [data-v=chords]'); g.click('#go'); g.wait_for_timeout(500); ok(f'コード画面の進行で五度圏 {w}x{h}',cof()); g.click('#go'); g.wait_for_timeout(150); ok(f'コード画面で止めると戻る {w}x{h}',gone())
-        g.evaluate('State.s.len=0'); g.click('#chords button >> nth=1'); g.wait_for_timeout(500); ok(f'コード1つでも五度圏 {w}x{h}',cof()); g.wait_for_timeout(2500); ok(f'響き終わると戻る {w}x{h}',gone())
-        g.click('#tabs [data-v=theory]'); g.locator('#ends button >> nth=0').click(); g.wait_for_timeout(500); ok(f'理論の画面で鳴らすと五度圏 {w}x{h}',cof()); z=g.evaluate(LOOK); ok(f'理論の画面の見た目 {w}x{h}',z['over']<=0 and set(z['fs'])<={'12px','15px','22px'} and not z['low'] and not z['small'] and not z['green'],z)
-        tt=g.inner_text('#ends'); ok(f'理論の画面も同じ呼び名 {w}x{h}',all(x in g.inner_text('#view-theory') for x in ('解決感が強い',)),tt)
-        g.click('#tabs [data-v=board]'); g.click('#go'); g.wait_for_timeout(300); ok(f'スケール練習は指板のまま {w}x{h}',gone()); g.click('#go')
-        ok(f'エラーなし(進行と五度圏) {w}x{h}',not g.err,g.err)
+    # 鳴らしても、選んだ図だけが出る。コードの札は出る
+    g=page(init=REC); g.set_viewport_size({'width':w,'height':h})
+    cof=lambda: g.evaluate("(()=>{const e=document.querySelector('#cofmini svg');if(!e||!e.getClientRects().length)return false;const r=e.getBoundingClientRect(),low=document.getElementById('bottom').getBoundingClientRect().top;return r.top>=0&&r.bottom<=low})()")
+    card=lambda: g.locator('#cofwords').is_visible() and not g.locator('#cofmini').is_visible()
+    gone=lambda: not g.locator('#cofpanel').is_visible()
+    add_song(g,EM); g.evaluate("State.s.tempo=60")
+    for hear in ('譜面の音','コードの音'):
+        g.click(f'#hearseg button:has-text("{hear}")'); g.click('#bars .cell >> nth=2'); g.wait_for_timeout(500); ok(f'小節を押すと札だけ({hear}) {w}x{h}',card()); g.click('#clearlook'); ok(f'やめると消える({hear}) {w}x{h}',gone())
+    for b,name in (('#go','通して'),('#go2','コード進行')):
+        g.click(b); g.wait_for_timeout(500); ok(f'{name}は札だけ(五度圏は出ない) {w}x{h}',card()); g.click(b); g.wait_for_timeout(150)
+    g.evaluate('window.scrollTo(0,0)'); g.click('#showseg [data-f=cof]'); g.click('#bars .cell >> nth=2'); g.wait_for_timeout(300); g.evaluate("document.getElementById('stage').classList.contains('loose')&&document.getElementById('cofmini').scrollIntoView({block:'center'})"); ok(f'五度圏を選ぶと出て、全部見える {w}x{h}',cof()); g.click('#showseg [data-f=cof]')
+    tt=g.locator('#points').inner_text(); ok(f'読みどころに3つの進行 {w}x{h}',all(x in tt for x in ('平行調のⅡ→Ⅴ→Ⅰ(一時的な解決)','Am → D → G','マイナーⅡ→Ⅴ→Ⅰ(本家の解決)','F♯m7(♭5) → B7 → Em','解決感が強い・哀愁','平行調のGメジャー基準','和声的短音階からの借用')),tt)
+    g.evaluate('State.s.tempo=120'); g.click('#points button >> nth=0'); g.wait_for_timeout(500); ok(f'読みどころを押すと札 {w}x{h}',card()); g.wait_for_timeout(4200); w3=g.inner_text('#cofwords'); ok(f'3つまとめて出す {w}x{h}','Am → D → G 平行調' in w3 and '解決感が強い' in w3,w3)
+    g.evaluate('Player.stop()'); g.click('#tabs [data-v=chords]'); ok(f'コード画面の切り替えは2つ {w}x{h}',g.locator('#showseg button').all_inner_texts()==['指板','五度圏']); g.click('#go'); g.wait_for_timeout(500); ok(f'コード画面の進行も札だけ {w}x{h}',card()); g.click('#go'); g.wait_for_timeout(150)
+    g.click('#showseg [data-f=cof]'); g.click('#chords button >> nth=1'); g.wait_for_timeout(500); g.evaluate("document.getElementById('stage').classList.contains('loose')&&document.getElementById('cofmini').scrollIntoView({block:'center'})"); ok(f'コード画面で五度圏を選ぶと出る {w}x{h}',cof()); g.click('#showseg [data-f=cof]')
+    g.click('#tabs [data-v=board]'); g.click('#go'); g.wait_for_timeout(300); ok(f'スケール練習は指板のまま {w}x{h}',gone() and not g.locator('#facerow').is_visible()); g.click('#go')
+    ok(f'エラーなし(進行と五度圏) {w}x{h}',not g.err,g.err)
 
 def rules():
     # 作りの決まり
@@ -312,7 +341,10 @@ def rules():
 
 STEPS="window.__q=[];addEventListener('DOMContentLoaded',()=>{const p=Player.play;Player.play=(n,s,o)=>{__q.push(s.map(x=>[x.beats,x.notes,!!x.strum,!!x.ring]));p(n,s,o)}})"
 def opened(text,w=390,h=844,scheme='dark',init='',url='index.html',tempo=120):
-    g=page(w,h,scheme,init=init,url=url); g.set_default_timeout(6000); g.click('#tabs [data-v=song]'); g.fill('#paste',text); g.click('#go'); g.wait_for_selector('#bars .cell'); g.evaluate(f'State.s.tempo={tempo}'); return g
+    g=page(w,h,scheme,init=init,url=url); g.set_default_timeout(6000)
+    if url=='index.html': add_song(g,text)
+    else: g.click('#tabs [data-v=song]'); g.fill('#paste',text); g.click('#go'); g.wait_for_selector('#bars .cell')
+    g.evaluate(f'State.s.tempo={tempo}'); return g
 
 # 五度圏の色と言葉
 def colours():
@@ -321,12 +353,12 @@ def colours():
     x=g.evaluate(f"{ALL}(Harmony.key(9,'minor'))"); ok('Aマイナーの3色(Ⅰ・Ⅲ・Ⅵ / Ⅱ・Ⅳ / Ⅴ・Ⅶ)',{k:sorted(v) for k,v in x[0].items()}=={'t':['Am','C','F'],'s':['Bdim','Dm'],'d':['Em','G']},x)
     bad7=[(r,m) for r in range(12) for m in ('major','minor') if {k:len(v) for k,v in g.evaluate(f"{ALL}(Harmony.key({r},'{m}'))")[0].items()}!={'t':3,'s':2,'d':2}]; ok('どのキーでも7つに色',not bad7,bad7)
     for sch in ('dark','light'):
-        g=page(scheme=sch); g.click('#tabs [data-v=theory]'); f=g.evaluate("(()=>{const f=q=>getComputedStyle(document.querySelector('#circle '+q+' path')).fill;return [f('.f-t:not(.on)'),f('.f-s'),f('.f-d'),f('.cof:not(.fn)')]})()"); ok(f'3色と、キーの外が見分けられる {sch}',len(set(f))==4,f)
+        g=page(scheme=sch); g.click('#tabs [data-v=chords]'); g.click('#showseg [data-f=cof]'); f=g.evaluate("(()=>{const f=q=>getComputedStyle(document.querySelector('#cofmini '+q+' path')).fill;return [f('.f-t:not(.on)'),f('.f-s'),f('.f-d'),f('.cof:not(.fn)')]})()"); ok(f'3色と、キーの外が見分けられる {sch}',len(set(f))==4,f)
     ok('エラーなし(色)',not g.err,g.err)
 
 # 一時停止・再開・戻す・進める
 def pads():
-    g=opened(SONG,init=AUD); now=lambda: g.locator('#bars .cell.now').get_attribute('data-i'); clear=lambda: g.evaluate('__s.length=0')
+    g=opened(SONG,init=AUD); now=lambda: g.locator('#bars .cell.now').get_attribute('data-i'); clear=lambda: g.evaluate('__s.length=0'); g.click('#showseg [data-f=cof]')
     ok('鳴らす前は出ない',not g.locator('#pads').is_visible())
     for b,name in (('#go','通して'),('#go2','コード進行')):
         clear(); g.click(b); g.wait_for_timeout(300); ok(f'{name}: 3つのボタン',g.locator('#pads button').all_inner_texts()==['◀ 戻す','‖ 一時停止','進める ▶'],g.locator('#pads button').all_inner_texts())
@@ -345,7 +377,7 @@ def pads():
 
 # コードの札: 押したときと、通して鳴らす途中が同じ
 def card():
-    g=opened(EM,init=REC,tempo=60); tap=[]
+    g=opened(EM,init=REC,tempo=60); tap=[]; g.click('#showseg [data-f=cof]')
     for i in range(6): g.click(f'#bars .cell >> nth={i}'); tap.append(g.evaluate("document.getElementById('cofwords').innerHTML"))
     t=[g.evaluate("h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent}",x) for x in tap]
     ok('札: 名前・役割・度数・構成音',t[2].startswith('Gトニック♭Ⅲ ・ Eマイナーの♭3度G1B3D5'),t[2]); ok('札: 前からの動きと聞こえ方','Am → D → G 平行調のⅡ→Ⅴ→Ⅰ' in t[2] and '解決感が強い' in t[2],t[2]); ok('札: 進行の途中','Ⅱ→Ⅴ→Ⅰ(一時的な解決)の1つ目' in t[0] and 'の2つ目' in t[1],t[:2]); ok('札: 次への動き','次は ' in t[2],t[2])
@@ -385,15 +417,15 @@ def edit():
     g.click('#edit-done'); ok('完了で曲へ戻る',g.locator('#song-out').is_visible()); g.evaluate('__s.length=0'); g.click('#bars .cell >> nth=2'); g.wait_for_timeout(2600); x=groups(g.evaluate(HEARD)); got2=[(round((t-x[0][0])*96),round(max(v)*96)) for t,v in x]; ok('小節を押しても同じ鳴り方',len(got2)==len(got) and all(abs(a[0]-b[0])<=2 and abs(a[1]-b[1])<=3 for a,b in zip(got2,got)),(got2,got))
     g.evaluate('__q.length=0'); g.click('#go'); q=g.evaluate('__q[0]'); g.click('#go'); ok('通して鳴らす: 直した小節だけ長さどおり、ほかは等間隔',all(abs(s[0]-0.6)<1e-9 for s in q[:6]+q[11:19]) and len(q)==3+3+5+3+3+3 and abs(sum(s[0] for s in q[6:11])-216/48)<1e-9 and q[8][1]==[],[s[:2] for s in q])
     g.evaluate('__q.length=0'); g.click('#go2'); q=g.evaluate('__q[0]'); g.click('#go2'); ok('コード進行を鳴らす: 直した小節は、その長さ',len(q)==6 and abs(q[2][0]-216/48)<1e-9,[s[0] for s in q])
-    keep=snap(); g.reload(); g.click('#tabs [data-v=song]'); g.click('#songs .saved button >> nth=0'); g.wait_for_selector('#bars .cell'); ok('開き直しても残る',snap()==keep); s=g.evaluate("[Object.keys(localStorage).sort(),Object.keys(Store.songs()[0]).sort()]"); ok('保存の名前は前のまま、項目を足しただけ',s[0]==['gl_data_v1','gl_songs_v1'] and set(s[1])-{'edits'}>={'id','name','text'},s)
+    keep=snap(); g.reload(); side(g,'view'); g.click('#songs .saved button >> nth=0'); g.wait_for_selector('#bars .cell'); ok('開き直しても残る',snap()==keep); s=g.evaluate("[Object.keys(localStorage).sort(),Object.keys(Store.songs()[0]).sort()]"); ok('保存の名前は前のまま、項目を足しただけ',s[0]==['gl_data_v1','gl_songs_v1'] and set(s[1])>={'id','name','text','edits','t','at'},s)
     g.on('dialog',lambda d:d.accept()); g.click('#bars .cell >> nth=2'); g.click('#tool'); g.click('#reset'); ok('はじめの譜面に戻す',ed()=={} and g.inner_text('#edit-sum')=='長さなし(等間隔)',ed()); g.click('#edit-next'); ok('次の小節へ',g.inner_text('#edit-name').startswith('4小節'))
     g.click('#edit-done'); g.click('#bars .cell >> nth=0'); g.click('#tool'); [g.click('#drop') for _ in range(4)]; ok('小節の音を全部消しても開ける',ed()['0'][0].get('r')==1); g.click('#edit-done'); ok('休符の小節',g.locator('#bars .cell >> nth=0').inner_text().endswith('休符'),g.locator('#bars .cell >> nth=0').inner_text()); g.click('#go'); g.wait_for_timeout(300); g.click('#go'); ok('エラーなし(編集)',not g.err,g.err)
     # 音が1つしかない曲を空にはできない
     g=opened('| 5:3'); g.click('#bars .cell >> nth=0'); g.click('#tool') if g.is_visible('#tool') else None; ok('コード名の無い小節も編集できる',g.is_visible('#song-edit')); g.click('#drop'); ok('曲の音が無くなる直し方は受け付けない',ed()=={} and g.locator('#song-edit').is_visible() and not g.err,(ed(),g.err))
     # まとめた曲の中の小節は、その部分に保存される
-    g=page(); g.click('#tabs [data-v=song]')
+    g=page(); side(g,'make')
     for a,b,t in ((1,2,'| [C] 5:3 4:2 3:0\n| [G] 6:3 4:0 3:0'),(5,6,'| [Am] 5:0 4:2 3:2\n| [F] 4:3 3:2 2:1')): g.fill('#fname','組'); g.fill('#ffrom',str(a)); g.fill('#fto',str(b)); g.fill('#paste',t); g.click('#go'); g.wait_for_selector('#bars .cell'); g.click('#back')
-    g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); g.click('#bars .cell >> nth=3'); g.click('#tool'); g.click('#editlen button:has-text("2分")'); x=g.evaluate("Store.songs().map(s=>[s.from,Object.keys(s.edits||{})])"); ok('まとめた曲で直すと、元の部分に入る',sorted(x)==[[1,[]],[5,['1']]],x); ok('ほかの小節へも動ける',g.inner_text('#edit-name')=='6小節 F'); g.click('#edit-done'); g.click('#back'); g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('まとめて開き直しても残る',g.evaluate("Store.songs().filter(s=>s.edits&&s.edits[1]).length")==1 and not g.err,g.err)
+    side(g,'view'); g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); g.click('#bars .cell >> nth=3'); g.click('#tool'); g.click('#editlen button:has-text("2分")'); x=g.evaluate("Store.songs().map(s=>[s.from,Object.keys(s.edits||{})])"); ok('まとめた曲で直すと、元の部分に入る',sorted(x)==[[1,[]],[5,['1']]],x); ok('ほかの小節へも動ける',g.inner_text('#edit-name')=='6小節 F'); g.click('#edit-done'); g.click('#back'); g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('まとめて開き直しても残る',g.evaluate("Store.songs().filter(s=>s.edits&&s.edits[1]).length")==1 and not g.err,g.err)
 
 # 今までの譜面は、前の版と同じ鳴り方。直した曲を前の版で開いても読める
 def before():
@@ -414,13 +446,68 @@ def newlooks(w,h):
         g=opened(EM+' | [D/F#] 6:2 4:0 3:2 2:3 1:2+5:0',w,h,sch); t=f'{w}x{h} {sch}'
         def look(where): z=g.evaluate(LOOK); ok(f'見た目 {t} {where}',fine(z),z)
         for i in (0,3,4): g.click(f'#bars .cell >> nth={i}'); look(f'札{i}')
-        side=g.evaluate("(()=>{const a=document.querySelector('#cofside').getBoundingClientRect();return a.width})()"); ok(f'札の幅 {t}',side>=110,side)
+        wd=g.evaluate("(()=>{const a=document.querySelector('#cofside').getBoundingClientRect();return a.width})()"); ok(f'札の幅 {t}',wd>=110,wd); g.click('#showseg [data-f=cof]'); look('札と五度圏')
         for b in ('#go','#go2'): g.click(b); g.click('#hold'); look('一時停止'); s=g.evaluate("document.getElementById('bottom').getBoundingClientRect().top-document.getElementById('stage').getBoundingClientRect().bottom"); ok(f'下の一覧が見える {t}',s>=60,s); ok(f'五度圏が全部見える {t}',g.evaluate("document.querySelector('#cofmini svg').getBoundingClientRect().bottom<=document.getElementById('bottom').getBoundingClientRect().top")); g.click(b)
         g.click('#bars .cell >> nth=6'); g.click('#tool'); look('編集'); g.click('#editlen button >> nth=4'); g.click('#add-rest'); g.click('#editmod button >> nth=2'); look('編集 長さと休符'); g.click('#strip .ev >> nth=0'); look('編集 選び直し'); g.click('#edit-done'); look('編集の後'); ok(f'エラーなし {t}',not g.err,g.err)
 
+# 自分のコード進行
+def progs():
+    g=page(init=REC); g.click('#tabs [data-v=chords]'); g.on('dialog',lambda d:d.accept())
+    def make(name,text): g.click('#padd'); g.fill('#pname',name); g.fill('#pseq',text); g.click('#psave')
+    mine=lambda i: g.locator('#progs .myprog .prog').nth(i).locator('.step').all_inner_texts()
+    saved=lambda: g.evaluate("JSON.parse(localStorage.getItem('gl_progs_v1')||'[]')")
+    make('数字','4-5-3-6'); ok('数字はそのキーのダイアトニックコード',[x.split()[-1] for x in mine(0)]==['F','G','Em','Am'],mine(0))
+    make('番号','Ⅰ Ⅵm ♭Ⅶ Ⅳmaj7/Ⅵ'); ok('番号は書いたとおり',[x.split()[-1] for x in mine(1)]==['C','Am','B♭','Fmaj7/A'],mine(1))
+    make('名前','C G/B Am7 Fm'); ok('コード名でも書ける',[x.split()[-1] for x in mine(2)]==['C','G/B','Am7','Fm'],mine(2))
+    g.click('#ckeys [data-pc="7"]'); ok('キーを変えるとコードが変わる',[x.split()[-1] for x in mine(2)]==['G','D/F♯','Em7','Cm'] and [x.split()[-1] for x in mine(0)]==['C','D','Bm','Em'],(mine(2),mine(0)))
+    g.click('#progs [data-fix] >> nth=0'); ok('直すときは番号で出る',g.input_value('#pseq')=='Ⅳ Ⅴ Ⅲm Ⅵm' and g.input_value('#pname')=='数字',g.input_value('#pseq')); g.click('#pback'); g.click('#pquick button >> nth=0'); g.click('#psave')
+    ok('直せる(1つ消して足す)',[x.split()[-1] for x in mine(0)]==['C','D','Bm','G'] and len(saved())==3,(mine(0),len(saved())))
+    make('だめ','C H7'); ok('読めないコードは知らせる','H7' in g.inner_text('#perr') and len(saved())==3,g.inner_text('#perr')); g.click('#pcancel'); ok('やめる',not g.locator('#prog-edit').is_visible())
+    g.evaluate('State.s.tempo=200;__p.splice(0)'); g.click('#progs .myprog .prog >> nth=2'); g.wait_for_timeout(1500); x=g.evaluate('__p.splice(0)'); ok('自分の進行が鳴る',len(x)>=1 and x[0][0][0]%12==7,x[:2]); g.click('#go')
+    g.reload(); g.click('#tabs [data-v=chords]'); ok('開き直しても残る',g.locator('#progs .myprog').count()==3)
+    g.click('#progs [data-drop] >> nth=1'); ok('消せる',g.locator('#progs .myprog').count()==2 and [p['name'] for p in saved()]==['数字','名前'],saved())
+    make('<i>x</i>','C'); ok('名前の記号はそのまま文字で出る',g.locator('#progs .myprog .prog b').nth(2).inner_text()=='<i>x</i>')
+    ok('エラーなし(自分の進行)',not g.err,g.err)
+
+# 長さ・休符の取り込み、同じ小節の新しい方、直前の版、コード名と小節の足し引き、止める所
+def take():
+    g=page(init=AUD+';'+STEPS); side(g,'make')
+    def add(name,a,text):
+        side(g,'make')
+        if g.locator('#back').is_visible(): g.click('#back')
+        g.fill('#fname',name); g.fill('#ffrom',str(a)); g.fill('#paste',text); g.click('#go'); g.wait_for_selector('#bars .cell')
+    x=g.evaluate("t=>TabReader.read(t).events.map(e=>[e.notes.map(n=>n.string+':'+n.fret).join('+'),e.when,e.len,!!e.rest])",'| [C] 5:3(8) 4:2(8) 3:0+2:1 (4) r(4) 2:1(4.)\n| 6:3 4:0')
+    ok('長さと休符を読む',x==[['',None,None,False],['5:3',0,24,False],['4:2',24,24,False],['3:0+2:1',48,48,False],['',96,48,True],['2:1',144,72,False],['6:3',None,None,False],['4:0',None,None,False]],x)
+    x=g.evaluate("t=>{const r=TabReader.read(t);return [r.events.map(e=>e.len),r.skipped]}",'| 5:3 4:2(8t) 3:0 r\n| 1:0(5)'); ok('書いていない音は直前の長さ・変な長さは読まない',x==[[16,16,16,16],1],x)
+    side(g,'make'); g.fill('#paste','| [C] 5:3(8) 4:2(8) r(4) 3:0(2)'); g.click('#go'); g.wait_for_selector('#bars .cell'); g.click('#swap'); g.evaluate('State.s.tempo=120;__s.length=0;__q.length=0'); g.click('#go'); g.wait_for_timeout(2500); x=g.evaluate(HEARD); t0=x[0][0]; got=[(round((t-t0)*96),round(v*96)) for t,v in x]
+    ok('取り込んだ長さと休符で鳴る',len(got)==3 and all(abs(a[0]-b[0])<=3 and abs(a[1]-b[1])<=4 for a,b in zip(got,[(0,24),(24,24),(96,96)])),got); g.click('#back')
+    # 同じ曲の同じ小節は新しい方。直前の版に戻せる
+    add('版',1,'| [C] 5:3 4:2 3:0\n| [G] 6:3 4:0 3:0'); g.click('#back'); g.wait_for_timeout(30); add('版',2,'| [Am] 5:0 4:2 3:2'); g.click('#back')
+    cells=lambda: g.eval_on_selector_all('#bars .cell b','e=>e.map(x=>x.textContent)')
+    g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); ok('重なる小節は新しい方',cells()==['C','Am'],cells())
+    g.click('#bars .cell >> nth=1'); ok('直前の版のボタン',g.locator('#prevver').is_visible()); g.wait_for_timeout(30); g.click('#prevver'); ok('直前の版に戻せる',g.inner_text('#edit-name')=='2小節 G',g.inner_text('#edit-name')); g.wait_for_timeout(30); g.click('#prevver'); ok('もう一度で新しい方',g.inner_text('#edit-name')=='2小節 Am'); g.wait_for_timeout(30); g.click('#undo'); ok('1つ戻すでも戻る',g.inner_text('#edit-name')=='2小節 G',g.inner_text('#edit-name')); g.click('#edit-done'); ok('戻した方が曲に出る',cells()==['C','G'],cells())
+    # 古い部分を後から直すと、そちらが新しい
+    g.click('#back'); g.click('#songs .saved button >> nth=1') if False else None
+    # コード名を直す
+    g.click('#songs [data-join]'); g.wait_for_selector('#bars .cell'); g.click('#bars .cell >> nth=0'); g.fill('#edit-chord','Am7'); g.press('#edit-chord','Tab'); ok('コード名を書いて直す',g.inner_text('#edit-name')=='1小節 Am7',g.inner_text('#edit-name'))
+    g.fill('#edit-chord','zz'); g.press('#edit-chord','Tab'); ok('読めない名前は変えない','読めない' in g.inner_text('#edit-sum') and g.inner_text('#edit-name')=='1小節 Am7')
+    was=g.locator('#bars .cell >> nth=0').text_content(); pick=g.eval_on_selector_all('#chordpick button','e=>e.map(x=>x.dataset.n)')[1]; g.click(f'#chordpick button[data-n="{pick}"]'); ok('コード名を選んで直す',g.inner_text('#edit-name')=='1小節 '+pick,(pick,g.inner_text('#edit-name'))); g.click('#edit-done'); n=g.locator('#bars .cell >> nth=0').text_content(); ok('番号も合わせて変わる',pick in n and n!=was,(was,n)); ok('ほかの小節は変わらない',cells()==[pick,'G'],cells())
+    g.click('#bars .cell >> nth=0'); g.fill('#edit-chord',''); g.press('#edit-chord','Tab'); ok('空にすると元の名前',g.inner_text('#edit-name')=='1小節 C',g.inner_text('#edit-name'))
+    # 小節を足す・消す
+    nums=lambda: g.eval_on_selector_all('#bars .bar .num','e=>e.map(x=>x.textContent.trim().split(/[^0-9]/)[0])')
+    before=g.evaluate('JSON.stringify(Store.songs())')
+    g.click('#add-bar'); ok('空の小節が後ろに入る',g.inner_text('#edit-name').strip()=='2小節',g.inner_text('#edit-name')); g.click('#edit-done'); ok('後ろの番号がずれる',nums()==['1','2','3'] and cells()==['C','G'] and g.locator('#bars .bar >> nth=1').inner_text().split()[-1]=='休符',(nums(),cells()))
+    g.click('#bars .cell >> nth=0'); g.click('#edit-next'); g.click('#add-note'); g.click('#drop') if False else None; g.click('#edit-done'); ok('空の小節に音を足せる',not g.err,g.err)
+    g.click('#bars .cell >> nth=0'); g.click('#edit-next'); g.click('#drop-bar'); ok('小節を消すと次の小節',g.inner_text('#edit-name')=='2小節 G',g.inner_text('#edit-name')); g.click('#drop-bar'); g.click('#edit-done'); ok('消すと番号が詰まる',nums()==['1'],nums())
+    g.click('#bars .cell >> nth=0'); g.click('#drop-bar'); ok('曲の音が無くなる消し方はしない','消せません' in g.inner_text('#edit-sum'),g.inner_text('#edit-sum')); g.click('#edit-done')
+    add('足し引き',1,'| [C] 5:3\n| [G] 6:3\n| [Am] 5:0'); g.click('#bars .cell >> nth=1'); g.click('#drop-bar'); g.click('#undo'); ok('消した小節は1つ戻すで戻る',g.inner_text('#edit-name')=='2小節 G',g.inner_text('#edit-name')); g.click('#edit-done'); ok('戻ると番号も戻る',nums()==['1','2','3'] and cells()==['C','G','Am'],(nums(),cells()))
+    g.click('#bars .cell >> nth=1'); g.click('#add-bar'); g.click('#edit-done'); g.reload(); side(g,'view'); g.click('#songs .saved button:has-text("足し引き")'); g.wait_for_selector('#bars .cell'); ok('足した小節は開き直しても残る',nums()==['1','2','3','4'],nums())
+    # ここで止める・1小節より長く
+    g.click('#bars .cell >> nth=0'); g.click('#tool'); g.select_option('#edit-hold','24'); g.evaluate('State.s.tempo=120;__s.length=0'); g.click('#go'); g.wait_for_timeout(1500); x=g.evaluate(HEARD); ok('ここで止める(0.5拍)',abs(x[0][1]-0.25)<0.08,x); g.select_option('#edit-hold','384'); g.evaluate('__s.length=0'); g.click('#go'); g.wait_for_timeout(4600); x=g.evaluate(HEARD); ok('1小節より長く伸ばす(8拍)',abs(x[0][1]-4.0)<0.2,x); g.select_option('#edit-hold','0'); ok('自動に戻す','h' not in g.evaluate("JSON.stringify(Store.songs()[0].edits)").replace('"',' ').split(),None); ok('エラーなし(取り込みと版)',not g.err,g.err)
+
 PARTS={'calc':calc,'hearing':hearing,'look360':lambda:looks(360),'look390':lambda:looks(390),'look1100':lambda:looks(1100),'operate':operate,'song':song,'notes':notes,'twoways':twoways,'ring':ring,'parts':parts,
  'settings':settings,'sound1':sound1,'sound2':sound2,'motion':motion,'wheel390':lambda:wheel(390,844),'wheel360':lambda:wheel(360,640),'rules':rules,
- 'colours':colours,'pads':pads,'card':card,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
+ 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
 }
 def one(name):
     global br
