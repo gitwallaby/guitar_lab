@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>guitar_lab 版 202612272016</title>
+<title>guitar_lab 版 202612272021</title>
 <style>
 :root{
   --fs-s:12px;--fs-m:15px;--fs-l:22px; --sp-s:6px;--sp-m:10px;--sp-l:16px; --r-s:10px;--r-l:14px;
@@ -3384,7 +3384,12 @@ var SongView = (function () {
   // 曲名 name の、今の版の部分
   function partsOf(name) { return Store.songs().filter(function (s) { return s.from && s.name === name && !s.old; }).sort(function (x, y) { return x.from - y.from || y.id - x.id; }); }
   // 版をたどる件(名前を付けた曲の、開始小節つきのもの。前の版も含む)
-  function versionsOf(name) { return Store.songs().filter(function (s) { return s.from && s.name === name && !s.auto; }); }
+  function versionsOf(name) { return isAuto(name) ? [] : Store.songs().filter(function (s) { return s.from && s.name === name && !s.auto; }); }
+  // 名前を付けずに残した曲の名前(コード名の並びか、キーの名前)。別の曲どうしで同じになるので、版にしない
+  function isAuto(name) {
+    var chord = "[A-G][♯♭#]?(?:maj|dim|aug|sus|add|m|M|[0-9♯♭#+°øΔ()\\-])*(?:/[A-G][♯♭#]?)?";
+    return new RegExp("^" + chord + "(?: " + chord + ")+$").test(name) || /^[A-G][♯♭#]?(メジャー|マイナー)/.test(name);
+  }
   function sameSong(x) {
     var same = Store.songs().filter(function (s) { return s.id !== x.id && s.name === x.name && !s.auto; });
     if (!same.length) return;
@@ -3997,7 +4002,7 @@ var Nav = (function () {
 
 /* ===== アプリ本体(部品をつなぐだけ) ===== */
 (function () {
-  var VER = "202612272016";
+  var VER = "202612272021";
   Sound.use(function () { return { on: State.s.sound, len: State.s.len, spread: State.s.spread }; });
   Nav.init();
   Transport.init();

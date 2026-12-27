@@ -571,7 +571,10 @@ def versions():
     # 名前を付けていない曲は、別の曲かもしれないので版にしない
     g.evaluate("localStorage.removeItem('gl_songs_v1')"); add('',1,'| [C] 5:3'); add('',1,'| [C] 5:3 4:2'); ok('名前を付けていない曲は残す',len(saved())==2 and not any(s[3] for s in saved()),saved())
     # 前の形で3つ重なっている保存は、一覧を開いたときに片付ける
-    g.evaluate("localStorage.setItem('gl_songs_v1',JSON.stringify([3,2,1].map(i=>({id:i,t:i,name:'古い保存',text:'| [C] 5:'+i,capo:0,tuning:[4,9,2,7,11,4],key:null,from:1,to:1}))))"); g.reload(); side(g,'view'); x=saved(); ok('前の保存の片付け',sorted((s[4],s[3]) for s in x)==[('| [C] 5:2',True),('| [C] 5:3',False)],x); ok('エラーなし(版)',not g.err,g.err)
+    g.evaluate("localStorage.setItem('gl_songs_v1',JSON.stringify([3,2,1].map(i=>({id:i,t:i,name:'古い保存',text:'| [C] 5:'+i,capo:0,tuning:[4,9,2,7,11,4],key:null,from:1,to:1}))))"); g.reload(); side(g,'view'); x=saved(); ok('前の保存の片付け',sorted((s[4],s[3]) for s in x)==[('| [C] 5:2',True),('| [C] 5:3',False)],x)
+    for nm in ('C G Am F','F♯m7 B7/D♯','Eマイナー'):
+        g.evaluate("n=>localStorage.setItem('gl_songs_v1',JSON.stringify([3,2,1].map(i=>({id:i,t:i,name:n,text:'| [C] 5:'+i,capo:0,tuning:[4,9,2,7,11,4],key:null,from:1,to:1}))))",nm); g.reload(); side(g,'view'); ok(f'名前を付けていない前の保存は消さない {nm}',len(saved())==3,saved())
+    g.evaluate("localStorage.setItem('gl_songs_v1',JSON.stringify([3,2,1].map(i=>({id:i,t:i,name:'Blue Bossa',text:'| [C] 5:'+i,capo:0,tuning:[4,9,2,7,11,4],key:null,from:1,to:1}))))"); g.reload(); side(g,'view'); ok('英語の曲名は版にする',len(saved())==2,saved()); ok('エラーなし(版)',not g.err,g.err)
 
 PARTS={'calc':calc,'hearing':hearing,'look360':lambda:looks(360),'look390':lambda:looks(390),'look1100':lambda:looks(1100),'operate':operate,'song':song,'notes':notes,'twoways':twoways,'ring':ring,'parts':parts,
  'settings':settings,'sound1':sound1,'sound2':sound2,'motion':motion,'wheel390':lambda:wheel(390,844),'wheel360':lambda:wheel(360,640),'rules':rules,
