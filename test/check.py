@@ -576,9 +576,51 @@ def versions():
         g.evaluate("n=>localStorage.setItem('gl_songs_v1',JSON.stringify([3,2,1].map(i=>({id:i,t:i,name:n,text:'| [C] 5:'+i,capo:0,tuning:[4,9,2,7,11,4],key:null,from:1,to:1}))))",nm); g.reload(); side(g,'view'); ok(f'名前を付けていない前の保存は消さない {nm}',len(saved())==3,saved())
     g.evaluate("localStorage.setItem('gl_songs_v1',JSON.stringify([3,2,1].map(i=>({id:i,t:i,name:'Blue Bossa',text:'| [C] 5:'+i,capo:0,tuning:[4,9,2,7,11,4],key:null,from:1,to:1}))))"); g.reload(); side(g,'view'); ok('英語の曲名は版にする',len(saved())==2,saved()); ok('エラーなし(版)',not g.err,g.err)
 
+# 導音(キーの主音の半音下)の印: どのキー・スケールでも正しい音だけに付く。出る場所ごと
+def leading():
+    g=page()
+    x=g.evaluate('''()=>{const bad=[],has={};for(const s of Theory.SCALES)for(let r=0;r<12;r++){const m=Theory.notes(r,s.id).filter(n=>n.lead);
+      if(m.length>1||m.some(n=>(n.pc+1)%12!==r||!n.degree.endsWith('7度')))bad.push([s.id,r,m]);has[s.id]=(has[s.id]||0)+m.length}return {bad,has}}''')
+    ok('導音は主音の半音下の7度だけ',not x['bad'],x['bad'][:3])
+    ok('導音のあるスケールは4つ(12キーとも)',{k for k,v in x['has'].items() if v==12}=={'major','harmonic','melodic','lydian'} and sum(x['has'].values())==48,x['has'])
+    names=g.evaluate("[['major',0],['major',5],['major',1],['harmonic',9],['harmonic',4],['harmonic',8],['melodic',2],['lydian',5]].map(([s,r])=>Theory.notes(r,s).filter(n=>n.lead)[0].name)")
+    ok('導音の音名',names==['B','E','C','G♯','D♯','G','C♯','E'],names)
+    marked=lambda: sorted(set(g.evaluate("[...document.querySelectorAll('#board .dot')].filter(d=>d.querySelector('.lead-ring')).map(d=>{const [s,f]=d.dataset.k.split('-').map(Number);return (State.s.tuning[s]+f)%12})")))
+    ok('指板: 導音の丸だけに印',marked()==[11] and g.locator('#board .dot.k-seventh .lead-ring').count()==g.locator('#board .lead-ring').count()>0,marked())
+    ok('スケールの音の札',g.eval_on_selector_all('#notes .lead b','e=>e.map(x=>x.textContent)')==['B'])
+    g.select_option('#scale','minor'); ok('自然短音階には出ない',marked()==[] and g.locator('.lead').count()==0,marked())
+    g.select_option('#scale','harmonic'); ok('ハーモニックマイナーは半音上がる7度',marked()==[11],marked())
+    g.click('#keys button >> nth=9'); g.select_option('#scale','harmonic'); ok('キーを変えると移る',marked()==[8] and g.eval_on_selector_all('#notes .lead b','e=>e.map(x=>x.textContent)')==['G♯'],marked())
+    g.click('#board .dot[data-k="0-4"]'); ok('吹き出し',g.inner_text('#bubble .lead')=='G♯' and '導音' in g.inner_text('#bubble'),g.inner_text('#bubble'))
+    g.click('#tabs [data-v=chords]'); g.select_option('#cscale','minor')
+    ok('短調のダイアトニックには出ない',g.locator('#chords .lead').count()==0)
+    g.select_option('#cscale','major'); g.click('#ckeys button >> nth=0'); x=g.eval_on_selector_all('#chords .lead','e=>e.map(x=>x.textContent)'); ok('コードの構成音',set(x)=={'B'} and len(x)==3,x)
+    g.click('#chords button >> nth=4'); ok('コードの札',g.eval_on_selector_all('.cc-tones .lead b','e=>e.map(x=>x.textContent)')==['B']); ok('コードを見ている指板',marked()==[11],marked())
+    g.click('#showseg [data-f=cof]'); ring=lambda: g.eval_on_selector_all('#cofmini .cof','e=>e.filter(x=>x.querySelector(".lead-ring")).map(x=>[+x.dataset.root,x.dataset.scale,x.querySelector("text").textContent])')
+    ok('五度圏は1か所(キーの中のコードの場所)',ring()==[[11,'minor','Bdim']],ring())
+    g.click('#showseg [data-f=cof]')
+    # 短調の曲: E7 の G♯ は「キーの外」ではなく導音
+    g=opened('曲名: 短調\n| [Am] 5:0 4:2 3:2 2:1 | [Dm] 4:0 3:2 2:3 | [E7] 6:0 3:1 2:0 1:4 | [Am] 5:0 3:2 2:1\n| [Am] 5:0 2:1 | [E7] 3:1 1:0 | [Am] 3:2 2:1',tempo=60)
+    ok('短調と判定',g.evaluate("document.querySelector('#keyname').textContent").startswith('Aマイナー'),g.inner_text('#keyname'))
+    pts=g.inner_text('#points'); stray=[t for t in g.eval_on_selector_all('#points .point','e=>e.map(x=>x.innerText)') if t.startswith('キーの外の音')]
+    ok('読みどころは導音を分けて出す','導音(半音上げた7度)' in pts and 'G♯' in pts and not any('G♯' in t for t in stray),(pts,stray)); ok('読みどころの字に印',g.locator('#points .lead').count()>0)
+    g.click('#bars .cell >> nth=2'); r=g.evaluate("[...document.querySelectorAll('#board .dot')].filter(d=>d.querySelector('.lead-ring')).map(d=>d.dataset.k)"); ok('弾いている G♯ に印',r==['3-1','5-4'] or r==['2-1','5-4'],r)
+    g.click('#labelseg button:has-text("スケール")'); ok('導音はキーの外の形(中抜き)にしない',g.locator('#board .dot.weak .lead-ring').count()==0 and g.locator('#board .dot.k-seventh .lead-ring').count()==2)
+    g.click(f'#board .dot[data-k="{r[0]}"]'); ok('弾いている音の吹き出し','導音' in g.inner_text('#bubble') and 'スケールの外' not in g.inner_text('#bubble'),g.inner_text('#bubble'))
+    g.click('#go'); g.wait_for_timeout(300); g.click('#hold'); seen=False
+    for i in range(30):
+        g.click('#nextn'); g.wait_for_timeout(40)
+        if g.locator('#cofwords .cc-head .lead').count(): seen=True; break
+    ok('通して鳴らすの札',seen and g.inner_text('#cofwords .cc-head .lead')=='G♯' and '導音' in g.inner_text('#cofwords'),g.inner_text('#cofwords'))
+    for w,sch in ((320,'dark'),(390,'light')):
+        g2=page(w,740,sch,json.dumps({'root':0,'scale':'major','label':'role'})); z=g2.evaluate(LOOK); ok(f'印を付けても崩れない {w} {sch}',fine(z),z)
+        g2.screenshot(path=os.path.join(os.environ.get('SHOT') or W,f'lead_{w}_{sch}.png')); g2.click('#tabs [data-v=chords]'); g2.click('#showseg [data-f=cof]'); g2.click('#chords button >> nth=4'); z=g2.evaluate(LOOK); ok(f'コードと五度圏も崩れない {w} {sch}',fine(z),z)
+        g2.screenshot(path=os.path.join(os.environ.get('SHOT') or W,f'lead_chord_{w}_{sch}.png'))
+    ok('エラーなし(導音)',not g.err,g.err)
+
 PARTS={'calc':calc,'hearing':hearing,'look360':lambda:looks(360),'look390':lambda:looks(390),'look1100':lambda:looks(1100),'operate':operate,'song':song,'notes':notes,'twoways':twoways,'ring':ring,'parts':parts,
  'settings':settings,'sound1':sound1,'sound2':sound2,'motion':motion,'wheel390':lambda:wheel(390,844),'wheel360':lambda:wheel(360,640),'rules':rules,
- 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'melody':melody,'versions':versions,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
+ 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'leading':leading,'melody':melody,'versions':versions,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
 }
 def one(name):
     global br
