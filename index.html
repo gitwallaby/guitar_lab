@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>guitar_lab 版 202612300326</title>
+<title>guitar_lab 版 202612302006</title>
 <style>
 :root{
   --fs-s:12px;--fs-m:15px;--fs-l:22px; --sp-s:6px;--sp-m:10px;--sp-l:16px; --r-s:10px;--r-l:14px;
@@ -29,6 +29,8 @@
   --w-t:#cfdcff;--w-s:#ffe59a;--w-d:#ffcfc0;--w-c:#ead9ff;--w-x:#e9ecf7;
   --wood:#ffffff;--fret:#a9b0cc;--string:#7d85a8;--mark:#d5daec;--nut:#171a2b;--box:#dde5ff;--ring:#171a2b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* 中身の高さが変わっても、端末が画面の位置を勝手に合わせ直さない。画面が動くのは指で動かしたときだけ */
+*{overflow-anchor:none}
 html{scroll-padding:330px 0 130px;background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--txt);font:var(--fs-m)/1.45 -apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif}
 body::before{content:"";position:fixed;inset:0 0 auto 0;height:var(--safe-t);background:var(--bg);z-index:9}
@@ -2393,20 +2395,6 @@ var Ui = {
   options: function (items, value) {
     return items.map(function (it) { return '<option value="' + it[0] + '"' + (String(it[0]) === String(value) ? " selected" : "") + ">" + it[1] + "</option>"; }).join("");
   },
-  // 動きを減らす設定なら、なめらかに動かさない
-  calm: function () { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); },
-  // 上の指板の欄や下のボタンに隠れていたら、見える所まで動かす
-  reveal: function (el) {
-    if (!el) return;
-    var strip = el.closest("#stage .bars");
-    if (strip) {
-      var a = el.getBoundingClientRect(), w = strip.getBoundingClientRect();
-      if (a.left < w.left || a.right > w.right) strip.scrollBy({ left: a.left - w.left - w.width / 3, behavior: Ui.calm() ? "auto" : "smooth" });
-      return;
-    }
-    var st = Ui.$("stage"), r = el.getBoundingClientRect(), top = st.classList.contains("loose") ? 0 : st.getBoundingClientRect().bottom, low = Ui.$("bottom").getBoundingClientRect().top;
-    if (r.top < top || r.bottom > low) window.scrollBy({ top: r.top - top - 10, behavior: Ui.calm() ? "auto" : "smooth" });
-  },
   // 導音の印。on のときだけ付ける。word は文の中の「導音」の字に付ける
   lead: function (html, on) { return on ? '<span class="lead">' + html + "</span>" : html; },
   word: function (text) { return String(text).replace(/導音/g, Ui.lead("導音", true)); },
@@ -2595,7 +2583,7 @@ var Fretboard = (function () {
     }
     return out + "</svg>";
   }
-  return { svg: svg, NAMES: SHARP, place: function (o, f) { return along(geo(o), f); } };
+  return { svg: svg, NAMES: SHARP };
 })();
 
 /* ===== part:Stage  画面の上に出る指板・五度圏・コード進行の出し分けと、押した音の吹き出し ===== */
@@ -2649,19 +2637,18 @@ var Stage = (function () {
   }
   // その画面で、図 name を出すか(出し分けの無い画面は指板だけ)
   function on(name) { return !faces ? name === "board" : faces.indexOf(name) >= 0 && !!State.s[FACE[name][0]]; }
-  function render(follow) {
+  function render() {
     var S = State.s, L = State.look;
     var played = !!(L && L.seq);
     tones = {};
     var home = L && L.home ? L.home.root : S.root;
     (played ? [] : L ? L.tones : Theory.notes(S.root, S.scale)).forEach(function (n) { if (!tones[n.pc]) tones[n.pc] = Object.assign({}, n, { lead: Theory.lead(n.pc, home) }); });
     var cof = on("cof"), card = !!faces && !!L;
-    var el = Ui.$("board"), keep = [el.scrollLeft, el.scrollTop], o = options();
+    var el = Ui.$("board"), o = options();
     o.compact = !!faces && window.innerHeight < 900;
     Ui.show(el, on("board"));
     el.innerHTML = Fretboard.svg(o);
     el.classList.toggle("tall", S.orient === "v");
-    el.scrollLeft = keep[0]; el.scrollTop = keep[1];
     lit = null;
     Ui.$("keyname").textContent = State.key().name;
     Ui.show(clear, !!L);
@@ -2681,10 +2668,6 @@ var Stage = (function () {
     Ui.$("cofpanel").classList.toggle("alone", !cof);
     if (cof || card) CircleDesk.render(L, cof);
     fit();
-    if (follow) {
-      var held = played ? L.seq.map(function (n) { return n.f; }) : o.grip && o.grip.filter(function (f) { return f >= 0; });
-      if (held && held.length) see(Math.min.apply(null, held), Math.max.apply(null, held)); else if (o.box) see(o.box.lo, o.box.hi);
-    }
     bubble();
   }
   // 鳴らしている音が進んだとき、札の文だけ描き直す
@@ -2730,28 +2713,19 @@ var Stage = (function () {
     if (y < 0) y = d.bottom - s.top + 6;
     el.style.left = x + "px"; el.style.top = y + "px";
   }
-  // フレットの範囲が見える所まで動かす
-  function see(lo, hi) {
-    var o = options(), el = Ui.$("board"), v = o.orient === "v", size = v ? el.clientHeight : el.clientWidth, at = v ? el.scrollTop : el.scrollLeft;
-    var a = Fretboard.place(o, lo) - 34, b = Fretboard.place(o, hi) + 34;
-    if (!size || a >= at && b <= at + size) return;
-    var to = b - a > size ? a : Math.max(0, (a + b) / 2 - size / 2), how = { behavior: Ui.calm() ? "auto" : "smooth" };
-    how[v ? "top" : "left"] = to; el.scrollTo(how);
-  }
   // 同時に弾く丸をまとめて光らせる
   function lightAll(keys) {
     var board = Ui.$("board");
     board.querySelectorAll(".dot.lit").forEach(function (d) { d.classList.remove("lit"); });
     keys.forEach(function (k) { var d = board.querySelector('[data-k="' + k + '"]'); if (d) d.classList.add("lit"); });
-    if (keys.length) see(+keys[0].split("-")[1], +keys[0].split("-")[1]);
   }
   // 1つの丸だけ光らせる(練習のとき)
   function light(s, f) {
     if (lit) lit.classList.remove("lit");
     lit = s === undefined ? null : Ui.$("board").querySelector('[data-k="' + s + "-" + f + '"]');
-    if (lit) { lit.classList.add("lit"); see(f, f); }
+    if (lit) lit.classList.add("lit");
   }
-  return { init: init, render: render, words: words, use: use, light: light, lightAll: lightAll, box: box, see: see, fit: fit };
+  return { init: init, render: render, words: words, use: use, light: light, lightAll: lightAll, box: box, fit: fit };
 })();
 
 /* ===== part:Jam  コードやスケールを鳴らして、指板に出す(画面どうしの橋渡し) ===== */
@@ -2776,7 +2750,7 @@ var Jam = (function () {
     Player.stop(true); Sound.wake();
     var again = id && State.lookId === id;
     State.see(info, id);
-    if (!again) { Sound.hush(); Sound.strum(sound(info)); ring(); Stage.render(true); }
+    if (!again) { Sound.hush(); Sound.strum(sound(info)); ring(); Stage.render(); }
   }
   // 「和音の長さ」に合わせた、1つのコードの拍数(短い区切りは伸ばす)
   function hold(beats) { var n = State.s.len; return Math.max(beats, [0, 2, 3][n]) * [1, 1, 1.5][n]; }
@@ -2791,7 +2765,7 @@ var Jam = (function () {
     State.see(view, id);
     if (again) return;
     var steps = timed || view.groups.map(function (g, i) { return { beats: i === view.groups.length - 1 ? 4 : 0.6, notes: g.midi, strs: g.strs, lens: g.lens, strum: true, ring: i > 0, keys: g.keys, group: i }; });
-    Stage.render(true);
+    Stage.render();
     Player.play("cell", steps, { onStep: function (i) { follow(view, steps[i].group); Stage.lightAll(steps[i].keys); }, onEnd: function () { Stage.lightAll([]); } });
   }
   // 曲を順に鳴らす。steps = [{beats, notes, strum, ring, look, cell, keys, group, unit}]
@@ -2800,7 +2774,7 @@ var Jam = (function () {
     var shown = null;
     Player.play(name, steps, { onStep: function (i) {
       var x = steps[i];
-      if (x.look && x.look !== shown) { shown = x.look; State.look = x.look; State.lookId = ""; State.dot = null; State.tune = tuneOf(x.look, x.group) || null; Stage.render(true); }
+      if (x.look && x.look !== shown) { shown = x.look; State.look = x.look; State.lookId = ""; State.dot = null; State.tune = tuneOf(x.look, x.group) || null; Stage.render(); }
       else follow(State.look, x.group);
       mark(x.cell);
       Stage.lightAll(x.keys || []);
@@ -2812,7 +2786,7 @@ var Jam = (function () {
     State.forget();
     Player.play(name, steps, { loop: loop, onStep: function (i) {
       State.look = infos[i]; State.lookId = ""; State.dot = null;
-      Stage.render(true); if (mark) mark(i);
+      Stage.render(); if (mark) mark(i);
     }, onEnd: function () { if (mark) mark(-1); } });
   }
   // 位置の中のスケールを、低い主音から上って下りる
@@ -2824,7 +2798,7 @@ var Jam = (function () {
     if (opt.once) way = way.slice(0, 2 * (notes.length - Math.max(0, notes.findIndex(function (n) { return n.pc === S.root; }))) - 1);
     for (var i = 0; i < count; i++) steps.push({ beats: 1, tick: i ? 1 : 2 });
     way.forEach(function (n, i) { steps.push({ beats: 1 / S.per, notes: [n.midi], tick: opt.count && i % S.per === 0 ? 1 : 0 }); });
-    State.forget(); Stage.render(); Stage.see(box.lo, box.hi);
+    State.forget(); Stage.render();
     Player.play(name, steps, { loop: !opt.once, from: count, onStep: function (i) { var n = way[i - count]; if (n) Stage.light(n.string, n.fret); }, onEnd: function () { Stage.light(); } });
   }
   return { chord: chord, chords: chords, scale: scale, cell: cell, song: song, voice: voice, form: form, hold: hold, sounding: sounding };
@@ -2837,7 +2811,7 @@ var ScaleView = (function () {
     Btn.each(Ui.$("notes"), function (d) {
       var S = State.s, base = Guitar.open(S.tuning), best = null;
       for (var s = 0; s < 6 && !best; s++) for (var f = S.capo; f < S.capo + 12; f++) if (Theory.mod(base[s] + f) === +d.pc && base[s] + f >= 48) { best = [s, f]; break; }
-      Sound.wake(); if (best) { Sound.pluck(base[best[0]] + best[1]); State.look = null; State.dot = best.join("-"); Stage.render(); Stage.see(best[1], best[1]); }
+      Sound.wake(); if (best) { Sound.pluck(base[best[0]] + best[1]); State.look = null; State.dot = best.join("-"); Stage.render(); }
     });
     Ui.$("scale").onchange = function () { State.setKey(State.s.root, this.value); };
     Ui.$("capo").onchange = function () { State.setCapo(+this.value); };
@@ -2850,7 +2824,7 @@ var ScaleView = (function () {
     Ui.$("capo").innerHTML = Tunings.capos(S.capo, "カポ ");
     var box = Stage.box(), items = [[-1, "全部"]];
     Guitar.positions(S.tuning, S.capo, S.root, State.key().minor).forEach(function (b) { items.push([b.lo, (b.lo - S.capo) + "–" + (b.hi - S.capo)]); });
-    Seg.mount(Ui.$("posseg"), items, box ? box.lo : -1, function (v) { Player.stop(true); State.change({ pos: v }); if (v >= 0) Stage.render(true); });
+    Seg.mount(Ui.$("posseg"), items, box ? box.lo : -1, function (v) { Player.stop(true); State.change({ pos: v }); });
     Seg.mount(Ui.$("perseg"), [[1, "1拍に1音"], [2, "1拍に2音"]], S.per, function (v) { Player.stop(true); State.change({ per: v }); });
     Ui.$("notes").innerHTML = Theory.notes(S.root, S.scale).map(function (n) {
       return Btn.html({ cls: "note k-" + n.kind + (n.lead ? " lead" : ""), data: { pc: n.pc }, body: "<b>" + n.name + "</b><span>" + n.degree + "</span><span>" + n.role + "</span>" });
@@ -2915,7 +2889,7 @@ var ChordView = (function () {
   function init() {
     Btn.each(Ui.$("ckeys"), function (d) { State.setKey(+d.pc, State.s.scale); });
     Ui.$("cscale").onchange = function () { State.setKey(State.s.root, this.value); };
-    Btn.each(Ui.$("chords"), function (d) { playing = -1; Jam.chord(list[+d.i], "own" + d.i); Ui.reveal(Ui.$("chords").querySelector(".on")); });
+    Btn.each(Ui.$("chords"), function (d) { playing = -1; Jam.chord(list[+d.i], "own" + d.i); });
     Btn.each(Ui.$("progs"), function (d) {
       if (d.fix !== undefined) { edit(mine(+d.fix)); return; }
       if (d.drop !== undefined) { drop(mine(+d.drop)); return; }
@@ -2937,7 +2911,6 @@ var ChordView = (function () {
     Ui.$("pseq").value = ProgText.write(State.key(), p.seq);
     Ui.$("perr").textContent = "";
     Nav.refresh();
-    Ui.reveal(Ui.$("prog-edit"));
   }
   function save() {
     var got = ProgText.read(State.key(), State.s.size, Ui.$("pseq").value);
@@ -2964,7 +2937,6 @@ var ChordView = (function () {
     var row = Ui.$("progs").querySelectorAll(".prog")[pick];
     if (!row) return;
     row.querySelectorAll(".step").forEach(function (e, n) { e.classList.toggle("now", n === i); });
-    Ui.reveal(row.querySelector(".step.now"));
   }
   function render() {
     var S = State.s, k = State.key(), ch = Theory.chords(S.root, S.scale, S.size), keys = "";
@@ -3158,13 +3130,12 @@ var EditView = (function () {
     init();
     Player.stop(true);
     host = h; b = bar; list = host.load(b); sel = 0; past = [];
-    Ui.$("strip").scrollLeft = 0;
     Nav.refresh();
   }
   function turn(d) {
     var n = host.bars[host.bars.indexOf(b) + d];
     if (n === undefined) return;
-    Player.stop(true); b = n; list = host.load(b); sel = 0; Ui.$("strip").scrollLeft = 0; Nav.refresh();
+    Player.stop(true); b = n; list = host.load(b); sel = 0; Nav.refresh();
   }
   function hear() { var e = list[sel]; if (e.n.length) { Sound.wake(); Sound.hush(); Sound.strum(host.pitch(b, e.n)); } }
   // 直した結果 {list, i} を保存して描き直す。曲の音が1つも無くなる直し方は受け付けない
@@ -3212,18 +3183,13 @@ var EditView = (function () {
     Player.play("edit", steps, { onStep: function (i) { light(steps[i].group); }, onEnd: function () { light([]); } });
   }
   function light(group) {
-    Ui.$("strip").querySelectorAll(".ev").forEach(function (g) { var on = group.indexOf(+g.getAttribute("data-i")) >= 0; g.classList.toggle("now", on); if (on) see(g); });
-  }
-  function see(g) {
-    var el = Ui.$("strip"), a = g.getBoundingClientRect(), w = el.getBoundingClientRect();
-    if (a.left < w.left || a.right > w.right) el.scrollLeft += a.left - w.left - w.width / 3;
+    Ui.$("strip").querySelectorAll(".ev").forEach(function (g) { var on = group.indexOf(+g.getAttribute("data-i")) >= 0; g.classList.toggle("now", on); });
   }
   function render() {
-    var e = list[sel], timed = Score.timed(list), at = host.bars.indexOf(b), box = Ui.$("strip"), keep = box.scrollLeft;
+    var e = list[sel], timed = Score.timed(list), at = host.bars.indexOf(b), box = Ui.$("strip");
     Ui.$("edit-name").textContent = host.title(b);
     Ui.$("edit-prev").disabled = at <= 0; Ui.$("edit-next").disabled = at >= host.bars.length - 1;
     box.innerHTML = Strip.svg({ list: list, sel: sel, width: box.clientWidth });
-    box.scrollLeft = keep; see(box.querySelector(".ev.sel"));
     Ui.$("edit-sum").textContent = timed ? "全部で " + +(Score.end(list) / Score.Q).toFixed(2) + "拍" : "長さなし(等間隔)";
     var frets = [["", "–"]];
     for (var f = 0; f <= 24; f++) frets.push([f, f]);
@@ -3290,9 +3256,8 @@ var SongView = (function () {
         Jam.cell(v, "song" + d.i, bar.timed ? inTime(bar, it) : null);
       }
       else Jam.chord(it.info, "song" + d.i);
-      Ui.reveal(Ui.$("bars").querySelector('[data-i="' + d.i + '"]'));
     });
-    Btn.each(Ui.$("points"), function (d) { var p = a.points[+d.i]; point(p); if (p.chord) Ui.reveal(Ui.$("points").querySelector('[data-i="' + d.i + '"]')); });
+    Btn.each(Ui.$("points"), function (d) { point(a.points[+d.i]); });
     Btn.each(Ui.$("songs"), function (d) {
       if (d.join !== undefined) { openGroup(names[+d.join]); return; }
       var x = Store.songs().filter(function (s) { return s.id === +d.id; })[0];
@@ -3307,7 +3272,6 @@ var SongView = (function () {
     mode = next; editing = false;
     if (!keep) a = null;
     State.change({});
-    window.scrollTo(0, 0);
   }
   // 開いている曲を閉じて、一覧へ戻る
   function leave() {
@@ -3341,6 +3305,7 @@ var SongView = (function () {
       var q = Ui.$("qtext");
       q.value = text;
       Ui.show(q, true);
+      q.focus({ preventScroll: true });
       q.select();
     });
   }
@@ -3350,7 +3315,7 @@ var SongView = (function () {
     Clip.paste().then(function (t) {
       if (!t || !t.trim()) throw new Error("empty");
       box.value = t; fresh(t);
-    }).catch(function () { Ui.$("readinfo").textContent = "欄に貼り付けてください"; box.focus(); });
+    }).catch(function () { Ui.$("readinfo").textContent = "欄に貼り付けてください"; box.focus({ preventScroll: true }); });
   }
   function fresh(text) {
     var name = Ui.$("fname").value.trim(), from = num(Ui.$("ffrom").value);
@@ -3512,7 +3477,6 @@ var SongView = (function () {
     if (!rec.name) { rec.name = score.title || autoName(); if (!score.title) rec.auto = 1; }
     State.forget();
     State.change({ tuning: rec.tuning.slice(), capo: rec.capo, pos: -1, root: a.key.root, scale: a.key.scaleId });
-    window.scrollTo(0, 0);
     return true;
   }
   // ---- 小節を直す ----
@@ -3620,8 +3584,6 @@ var SongView = (function () {
     close: function (b) {
       editing = false;
       work(rec.key);
-      var bar = a && a.bars[Math.min(b, a.bars.length - 1)];
-      if (bar) Ui.reveal(Ui.$("bars").querySelector('[data-n="' + bar.n + '"]'));
     }
   };
   function edit(b) {
@@ -3630,7 +3592,6 @@ var SongView = (function () {
     editing = true;
     refreshBars();
     EditView.open(host, b);
-    window.scrollTo(0, 0);
   }
   // 長さの付いた小節の、コード it の分(it が無ければ小節全部)の鳴らし方
   function inTime(bar, it) {
@@ -3720,7 +3681,6 @@ var SongView = (function () {
     if (old) old.classList.remove("now");
     if (!el) return;
     el.classList.add("now");
-    Ui.reveal(el);
   }
 
   function mine(g) { return g.keys.some(function (k) { return a.key.root === k.root && a.key.minor === (k.scale === "minor"); }); }
@@ -3978,7 +3938,6 @@ var CircleDesk = (function () {
     Ui.show(Ui.$("cofmini"), cof);
     Ui.$("cofmini").innerHTML = cof ? Circle.svg({ size: size(!L), key: k, base: State.base, now: L && L.chord, was: t && t.from, group: L && L.group, center: L ? [L.chord.name, L.number || ""] : null }) : "";
     Ui.$("cofwords").innerHTML = !L ? "" : tune ? NoteCard.html(State.tune, L) : ChordCard.html(L, State.s.capo);
-    Ui.$("cofscroll").scrollTop = 0;
     Ui.show(back, moved);
     Ui.show(Ui.$("cofside"), !!L || moved);
   }
@@ -3992,12 +3951,11 @@ var Nav = (function () {
   TABS.forEach(function (t) { VIEWS[t[0]] = t[2]; });
   function show(name) {
     // 開いている画面のタブをもう一度押すと、その画面の入口に戻る
-    if (name === now) { if (VIEWS[name].again) VIEWS[name].again(); window.scrollTo(0, 0); return; }
+    if (name === now) { if (VIEWS[name].again) VIEWS[name].again(); return; }
     if (name === "set") back = now;
     now = name;
     Player.stop(true); State.forget();
     refresh();
-    window.scrollTo(0, 0);
   }
   // いまの画面だけを描く(開いていない画面は、開いたときに用意する)
   function refresh() {
@@ -4025,7 +3983,7 @@ var Nav = (function () {
 
 /* ===== アプリ本体(部品をつなぐだけ) ===== */
 (function () {
-  var VER = "202612300326";
+  var VER = "202612302006";
   Sound.use(function () { return { on: State.s.sound, len: State.s.len, spread: State.s.spread }; });
   Nav.init();
   Transport.init();
@@ -4035,7 +3993,6 @@ var Nav = (function () {
   Ui.$("ver").textContent = "版 " + VER;
   Theme.set(State.s.theme);
   Nav.refresh();
-  if (State.s.pos >= 0) Stage.render(true);
   var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if ("serviceWorker" in navigator && !native) {
     // 新しい版が届いたら、まだ何も触っていないときだけ読み直す

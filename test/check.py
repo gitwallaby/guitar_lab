@@ -618,9 +618,62 @@ def leading():
         g2.screenshot(path=os.path.join(os.environ.get('SHOT') or W,f'lead_chord_{w}_{sch}.png'))
     ok('エラーなし(導音)',not g.err,g.err)
 
+# 画面を勝手に動かさない: 動かす呼び出しを全部数え、実際の位置も変わらないことを確かめる
+STILL="""window.__sc=[];window.__move={};(()=>{
+ for(const [o,at,names] of [[window,'window',['scroll','scrollTo','scrollBy']],[Element.prototype,'el',['scroll','scrollTo','scrollBy','scrollIntoView','scrollIntoViewIfNeeded']]])
+  for(const n of names){const f=o[n];if(!f)continue;__move[at+'.'+n]=f;o[n]=function(...a){__sc.push(at+'.'+n);return f.apply(this,a)}}
+ for(const p of ['scrollTop','scrollLeft']){const d=Object.getOwnPropertyDescriptor(Element.prototype,p);__move[p]=d.set;Object.defineProperty(Element.prototype,p,{configurable:true,get:d.get,set(v){__sc.push(p);d.set.call(this,v)}})}
+ const f=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(o){if(!(o&&o.preventScroll))__sc.push('focus');return f.call(this,o)}})()"""
+
+def noscroll():
+    code=''.join(open(os.path.join(R,f),encoding='utf-8').read() for f in ('index.html','sw.js'))
+    hit=re.findall(r'scrollIntoView|scrollTo|scrollBy|\.scroll\(|scrollTop\s*[+\-]?=(?!=)|scrollLeft\s*[+\-]?=(?!=)|scroll-behavior|scroll-snap|autofocus|\.focus\((?!\{ preventScroll: true \}\))',code)
+    ok('自動スクロールの呼び出しが0(プログラム内)',not hit,hit)
+    ok('端末の位置合わせ直しを止めている',re.search(r'\*\{overflow-anchor:none\}',code) is not None)
+    for w,h,ori in ((390,844,'h'),(360,800,'v')):
+        t=f'{w}x{h} {ori}'
+        g=page(w,h,data=json.dumps({'orient':ori,'tempo':200}),init=STILL)
+        js=g.evaluate; tap=lambda sel: js("s=>document.querySelector(s).click()",sel)
+        # 指で動かした代わりに、試験が決めた位置へ置く
+        def put(y,x):
+            js("([y,x])=>{__move['window.scrollTo'].call(window,0,y);const b=document.getElementById('board');__move[document.getElementById('board').classList.contains('tall')?'scrollTop':'scrollLeft'].call(b,x)}",[y,x]); return spot()
+        def spot(): return js("()=>{const b=document.getElementById('board');return [Math.round(scrollY),Math.round(b.classList.contains('tall')?b.scrollTop:b.scrollLeft)]}")
+        # 縦の位置と、指板・小節の並び・直す画面の並びの横の位置が、押しても鳴らしても変わらないこと
+        def seen(): return js("()=>{const b=document.getElementById('board'),x=i=>Math.round(document.getElementById(i).scrollLeft);return [Math.round(scrollY),Math.round(b.classList.contains('tall')?b.scrollTop:b.scrollLeft),x('bars'),x('strip')]}")
+        def watch(name,sec):
+            g.wait_for_timeout(300); a=seen(); got=[]; lit=0
+            for _ in range(int(sec*5)):
+                g.wait_for_timeout(200); got.append(seen()); lit=max(lit,js("document.querySelectorAll('.lit,.now').length"))
+            ok(f'{name}: 画面が勝手に動かない {t}',all(v==a for v in got),(a,got[-3:])); return lit
+        def still(name,sel):
+            a=seen(); tap(sel); g.wait_for_timeout(400); b=seen(); ok(f'{name}: 画面が勝手に動かない {t}',a==b,(a,b))
+        # 指板: 位置を選ぶ・音を押す・練習
+        a=put(120,40); ok(f'指で動かすと動く {t}',a[0]>0 and a[1]>0,a)
+        still('ポジションを選ぶ','#posseg button:last-child'); still('スケールの音を押す','#notes button:last-child')
+        tap('#go'); ok(f'練習中の位置は光る {t}',watch('スケールの練習',2)>0); tap('#go')
+        # コード: 押す・進行を鳴らす
+        tap('#tabs [data-v=chords]'); put(10000,0)
+        still('コードを押す','#chords button:last-child')
+        put(0,0); tap('#progs .prog'); watch('コード進行集を鳴らす',3); tap('#go')
+        a=put(10000,0); tap('#padd'); g.wait_for_timeout(300); ok(f'進行を作る欄を開いても動かさない {t}',spot()[0]<=a[0],(a,spot())); tap('#pcancel')
+        # 曲: 小節・読みどころ・通して鳴らす
+        add_song(g,EM); js("__sc.length=0")
+        put(150,30); still('小節を押す','#bars .cell:last-child')
+        still('読みどころを押す','#points button')
+        for b,name in (('#go','通して鳴らす'),('#go2','コード進行を鳴らす')):
+            tap('#clearlook'); put(150,30); tap(b); ok(f'{name}の位置は光る {t}',watch(name,3)>0); tap(b); g.wait_for_timeout(200)
+        # 小節を直す: 並びも勝手に動かない
+        tap('#bars .cell:last-child'); g.wait_for_timeout(200); tap('#tool'); g.wait_for_timeout(200)
+        strip=lambda: js("Math.round(document.getElementById('strip').scrollLeft)")
+        js("__move['scrollLeft'].call(document.getElementById('strip'),0)"); tap('#go'); g.wait_for_timeout(1800); ok(f'直す画面の並びは動かない {t}',strip()==0,strip()); tap('#go')
+        tap('#edit-prev'); g.wait_for_timeout(200); tap('#edit-done'); g.wait_for_timeout(200)
+        tap('#gear'); tap('#gear'); tap('#tabs [data-v=board]'); tap('#tabs [data-v=board]')
+        x=js("__sc"); ok(f'自動スクロールの呼び出しが0(動かして数える) {t}',not x,x)
+        ok(f'エラーなし(自動スクロール) {t}',not g.err,g.err)
+
 PARTS={'calc':calc,'hearing':hearing,'look360':lambda:looks(360),'look390':lambda:looks(390),'look1100':lambda:looks(1100),'operate':operate,'song':song,'notes':notes,'twoways':twoways,'ring':ring,'parts':parts,
  'settings':settings,'sound1':sound1,'sound2':sound2,'motion':motion,'wheel390':lambda:wheel(390,844),'wheel360':lambda:wheel(360,640),'rules':rules,
- 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'leading':leading,'melody':melody,'versions':versions,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
+ 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'leading':leading,'noscroll':noscroll,'melody':melody,'versions':versions,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
 }
 def one(name):
     global br
