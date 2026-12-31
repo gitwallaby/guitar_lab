@@ -671,9 +671,68 @@ def noscroll():
         x=js("__sc"); ok(f'自動スクロールの呼び出しが0(動かして数える) {t}',not x,x)
         ok(f'エラーなし(自動スクロール) {t}',not g.err,g.err)
 
+# コードの役割: キーから見た役割(fn)と、ほかのコードから見た役割(role)を分ける。札・五度圏・使える音の元はここだけ
+def roles():
+    g=page()
+    # (キー, コード>次のコード) → [キーから見た役割, 札の言葉, 使える音, ぶつかりやすい音]
+    X="(([r,s,l])=>{const k=Harmony.key(r,s);return l.map(x=>{const [a,b]=x.split('>'),o=Harmony.explain(k,Chord.parse(a),b?Chord.parse(b):null);return [o.fn||'',o.tags.map(t=>t.term).join('+'),o.scale?o.scale.name:'',o.avoid.join(' ')]})})"
+    def see(name,r,sc,want):
+        got=g.evaluate(X,[r,sc,list(want)])
+        for (c,w),v in zip(want.items(),got): ok(f'{name} {c}',v[:len(w)]==list(w),v)
+    T,SD,D='トニック','サブドミナント','ドミナント'
+    see('メジャーキーの中',0,'major',{'C':['T',T,'Cメジャー','F'],'Dm':['S',SD,'Dドリアン',''],'Em7':['T',T,'Eフリジアン','F C'],'Fmaj7':['S',SD,'Fリディアン',''],'G7':['D',D,'Gミクソリディアン','C'],'Am':['T',T,'Aマイナー','F'],'Bm7(b5)':['D',D,'Bロクリアン','C'],'Gsus4>G':['D',D],'G7sus4>C':['D',D],'Csus4>C':['T',T]})
+    see('マイナーキーの中',9,'minor',{'Am7':['T',T,'Aマイナー','F'],'Bm7(b5)':['S',SD,'Bロクリアン','C'],'C':['T',T],'Dm':['S',SD],'Em':['D',D,'Eフリジアン'],'F':['T',T],'G':['D',D],'G7>C':['D',D+'+♭Ⅲへのドミナント','Gミクソリディアン','C'],'G>C':['D',D+'+♭Ⅲへのドミナント']})
+    see('キー自身の Ⅴ・Ⅶ・Ⅰ',9,'minor',{'E7>Am':['D',D,'Eフリジアンドミナント(Aハーモニックマイナーと同じ音)','A'],'E7(b9)>Am':['D',D],'Eaug>Am':['D',D],'G#dim7>Am':['D',D],'Am6':['T',T,'Aドリアン'],'AmM7':['T',T,'Aメロディックマイナー','']})
+    see('ひねった Ⅴ',0,'major',{'G7(b9)>C':['D',D,'Gフリジアンドミナント(Cハーモニックマイナーと同じ音)','C'],'G7(#5)>C':['D',D],'Gaug>C':['D',D],'Bdim7>C':['D',D],'G7(#9)>C':['D',D,'','']})
+    see('ほかのコードへのドミナント',0,'major',{'D7>G':['','Ⅴへのドミナント','Dミクソリディアン','G'],'D>G':['','Ⅴへのドミナント'],'A7>Dm':['','Ⅱへのドミナント','Aフリジアンドミナント(Dハーモニックマイナーと同じ音)','D'],'E7>Am':['','Ⅵへのドミナント'],'C7>F':['','Ⅳへのドミナント','Cミクソリディアン','F'],'Caug>F':['','Ⅳへのドミナント'],'C7(#5)>F':['','Ⅳへのドミナント'],'E7>F':['','Ⅵへのドミナント?'],'E7':['','Ⅵへのドミナント?']})
+    see('ほかのコードへのドミナント(マイナー)',9,'minor',{'A7>Dm':['','Ⅳへのドミナント'],'D7>G':['','♭Ⅶへのドミナント'],'B7>E7':['','Ⅴへのドミナント'],'C7>F':['','♭Ⅵへのドミナント'],'Bb7>Am':['','Ⅰへの裏コード']})
+    see('借用和音',0,'major',{'Fm>C':['','借用和音(同主調から)','Fドリアン',''],'Bb':['','借用和音(同主調から)','B♭ミクソリディアン','E♭'],'Ab':['','借用和音(同主調から)','A♭リディアン',''],'Eb':['','借用和音(同主調から)'],'Cm':['','借用和音(同主調から)','Cマイナー'],'Dm7(b5)>G7':['','借用和音(同主調から)','Dロクリアン'],'Db>C':['','借用和音(フリジアンから)?','D♭リディアン','']})
+    see('借用和音(マイナー)',9,'minor',{'D':['','借用和音(ドリアンから)','Dミクソリディアン','G'],'A':['','借用和音(同主調から)','Aメジャー','D'],'Bm7>E7':['','借用和音(同主調から)?','Bドリアン','']})
+    see('裏コード・経過・ツーファイブ',0,'major',{'Db7>C':['','Ⅰへの裏コード','D♭リディアン♭7',''],'Ab7>G':['','Ⅴへの裏コード'],'F7>E7':['','Ⅲへの裏コード'],'Ab7':['','Ⅴへの裏コード?'],'C#dim7>Dm':['','Ⅱへの経過ディミニッシュ','',''],'Cdim7>C':['','経過ディミニッシュ?','',''],'F#m7(b5)>B7':['','Ⅲへのツーファイブ','F♯ロクリアン'],'Gm7>C7':['','Ⅳへのツーファイブ?','Gドリアン',''],'Em7(b5)>A7':['','Ⅱへのツーファイブ']})
+    see('sus・aug・決められないもの',0,'major',{'Fsus4>F':['','Ⅳのsus4','',''],'C7sus4>F':['','Ⅳへのドミナント?'],'Caug':['','オーギュメント','',''],'F#m':['','キーの外','','']})
+    see('ブルースの 7th',0,'major',{'C7':['T',T,'Cミクソリディアン','F'],'F7>C':['S',SD]})
+    M,N='特徴の音を含む','特徴の音なし'
+    see('ドリアンは T/S/D に分けない',9,'dorian',{'Am':['T',T],'D':['C',M],'C':['N',N],'Em':['N',N],'E7>Am':['D',D]}); see('リディアンの Ⅴ',0,'lydian',{'G':['N',N],'D':['C',M]}); see('ミクソリディアンの Ⅴ',9,'mixolydian',{'E>A':['D',D,'Eミクソリディアン','A'],'G':['C',M]})
+    # 全部のスケール×根音×種類×次のコードで、札・使える音が食い違わない
+    r=g.evaluate("""()=>{const bad=[],seen={};let n=0;const put=(w,k,c,x)=>{if(!seen[w]){seen[w]=1;bad.push([w,k.name,c.name,x&&x.name])}};
+     for(const s of Theory.SCALES){const k=Harmony.key(0,s.id),nx=[null];for(let r=0;r<12;r++)for(const q of ['','m','7','dim7'])nx.push(Harmony.build(k,r,q));
+      for(let r=0;r<12;r++)for(const q in Chord.KINDS){const c=Harmony.build(k,r,q),pc=c.tones.map(t=>t.pc);for(const x of nx){n++;const o=Harmony.explain(k,c,x),t=o.tags,f=Role.FUNC[o.fn];
+       if(!t.length||t.some(y=>!y.term||!y.name||/undefined|null/.test(y.term+y.name+y.cls)))put('札が空',k,c,x);
+       if(o.role&&/undefined|null/.test(o.role.label+o.role.reason))put('文が空',k,c,x);
+       if(f?t[0]!==f:t.length!==1||!/far/.test(t[0].cls))put('札と役割が違う',k,c,x);
+       if(!o.fn&&['トニック','サブドミナント','ドミナント'].includes(t[0].term))put('キー外なのに裸の役割',k,c,x);
+       if(o.inside&&(!o.fn||o.role&&!['sec','rel'].includes(o.role.main)))put('キーの中なのに役割が無い',k,c,x);
+       if(!o.inside&&!o.role)put('キー外なのに理由が無い',k,c,x);
+       if(!o.fn&&/[?]/.test(t[0].term)!==/[?]/.test(o.role.label))put('? が合わない',k,c,x);
+       if(o.scale){const p=o.scale.notes.map(y=>y.pc);if(p[0]!==c.root||p.length!==7||!o.scale.name.startsWith(c.rootName))put('コードの根音から始まらない',k,c,x);if(pc.some(y=>!p.includes(y)))put('コードの音が入らないスケール',k,c,x);if(o.avoid.length+o.tones.length!==new Set(p.concat(pc)).size)put('音の数が合わない',k,c,x)}
+       else if(o.avoid.length||o.tones.length!==c.tones.length)put('スケールなしなのに音が増える',k,c,x);
+       if(o.inside&&!o.scale)put('キーの中なのに使える音が無い',k,c,x)}}}
+     return [bad,n]}"""); ok('札・理由・使える音が食い違わない(総当たり)',not r[0] and r[1]>150000,r)
+    r=g.evaluate("""()=>{const bad=[];for(const s of ['major','minor','dorian'])for(let q=0;q<12;q++)for(const kd of ['','m','7','m7(♭5)','dim7','sus4','aug'])for(let d=0;d<12;d++){const f=r=>{const k=Harmony.key(r,s),o=Harmony.explain(k,Harmony.build(k,q,kd),Harmony.build(k,d,'7'));return JSON.stringify([o.fn,o.tags,o.pull,o.role&&o.role.ids,o.role&&o.role.label])},a=f(0);for(const r of [1,6,10])if(f(r)!==a)bad.push([s,q,kd,d,r])}return bad}"""); ok('どのキーでも同じ判定',not r,r[:3])
+    # 五度圏: キーの外の働きをしているコードの場所に、キーの中の色を付けない。隅の言葉も光らせない
+    C="(([r,s,a,b])=>{const k=Harmony.key(r,s),o=Harmony.explain(k,Chord.parse(a),b?Chord.parse(b):null),d=document.createElement('div');d.innerHTML=Circle.svg({size:320,key:k,now:o.chord,fn:o.fn,tag:o.tags[0],center:[a,o.number]});return [d.querySelector('.cof.on').getAttribute('class').replace(/ ?(cof|on|fn)\\b/g,'').trim(),[...d.querySelectorAll('.cofword.on')].map(e=>e.textContent).join(),d.querySelector('.now-word').textContent,d.querySelector('.cof.on text').textContent]})"
+    for a,w in {(0,'major','C7','F'):['','','緊張→Ⅳ','C'],(0,'major','C',''):['f-t','安定','安定','C'],(0,'major','G7(b9)','C'):['f-d','緊張','緊張','G'],(0,'major','D7','G'):['','','緊張→Ⅴ','D'],(0,'major','Fm','C'):['','','借用','Fm'],(0,'major','C#dim7','Dm'):['','','経過','C♯dim'],(9,'minor','E7','Am'):['f-d','緊張','緊張','E'],(9,'dorian','Gmaj7',''):['f-c','らしさ','らしさ','G'],(9,'dorian','C',''):['f-x','つなぎ','つなぎ','C']}.items(): r=g.evaluate(C,list(a)); ok(f'五度圏と札が合う {a}',r==w,r)
+    # 進行の言葉も同じ判定から出す
+    V="(([r,s,l,b])=>{const k=Harmony.key(r,s);k.blues=b;const x=Motion.tell(l.map((n,i)=>Harmony.explain(k,Chord.parse(n),l[i+1]?Chord.parse(l[i+1]):null)));return x[x.length-1].trail.text})"
+    for a,w in (([0,'major',['Am','D7','G'],0],'G を Ⅰ とみた Ⅱ→Ⅴ→Ⅰ(ツーファイブワン)'),([0,'major',['Dm','G','C'],0],'Ⅱ→Ⅴ→Ⅰ(ツーファイブワン)'),([0,'major',['C7','F7'],True],'5度下へ'),([0,'major',['C7','F'],False],'セカンダリードミナントの解決(5度下へ)'),([9,'mixolydian',['A7','D'],False],'5度下へ'),([0,'major',['G7(b9)','C'],False],'ドミナントモーション(5度下へ解決)')): r=g.evaluate(V,a); ok(f'動きの言葉 {a[2]}',r==w,r)
+    # 画面: 点線の札、文字が札からはみ出さない
+    for w,sch in ((360,'dark'),(390,'light')):
+        g=page(w,800,sch,json.dumps({'root':0,'scale':'major','showCof':1})); g.click('#tabs [data-v=chords]')
+        for a,b,t in (('D7','G','Ⅴへのドミナント'),('Em7(b5)','','借用和音(ミクソリディアンから)?'),('Ebdim7','E','Ⅲへの経過ディミニッシュ')):
+            g.evaluate("([a,b])=>{State.see(Harmony.explain(State.key(),Chord.parse(a),b?Chord.parse(b):null),a);Stage.render()}",[a,b])
+            r=g.evaluate("(()=>{const e=document.querySelector('#cofwords .tag'),b=document.getElementById('cofscroll');return [e.textContent,getComputedStyle(e).borderTopStyle,b.scrollWidth-b.clientWidth,e.getBoundingClientRect().right<=innerWidth]})()"); ok(f'ほかのコードから見た役割の札 {a} {w}',r==[t,'dashed',0,True],r)
+        g.click('#chords button >> nth=4'); ok(f'キーの役割の札は実線 {w}',g.evaluate("getComputedStyle(document.querySelector('#cofwords .tag')).borderTopStyle")=='solid'); z=g.evaluate(LOOK); ok(f'崩れない(役割) {w} {sch}',fine(z),z); ok(f'エラーなし(役割) {w}',not g.err,g.err)
+    # 前の版で残した曲・設定・自分の進行が、そのまま読める
+    if len(sys.argv)>1:
+        g=page(url='old.html'); g.evaluate("([s,p])=>{localStorage.setItem('gl_songs_v1',s);localStorage.setItem('gl_progs_v1',p);localStorage.setItem('gl_data_v1',JSON.stringify({root:4,scale:'minor',showCof:1,beats:2}))}",[json.dumps([{'id':1,'name':'old','text':EM,'capo':0,'tuning':[4,9,2,7,11,4],'from':1,'to':6,'t':1766900000000}]),json.dumps([{'id':1,'name':'mine','seq':[[0,'m',None],[10,'7',None],[3,'',None]]}])])
+        K="JSON.stringify(['gl_songs_v1','gl_progs_v1'].map(k=>localStorage.getItem(k)))"; g.reload(); look="(()=>[[...document.querySelectorAll('#bars .cell')].map(e=>e.innerText.replace(/\\s+/g,' ')).join('|'),State.s.root,State.s.scale,State.s.beats])()"
+        def op(): side(g,'view'); g.click('#songs .saved button >> nth=0'); g.wait_for_selector('#bars .cell'); return g.evaluate(look)
+        x=op(); a=g.evaluate(K); g.goto(U+'index.html'); y=op(); ok('前の版の曲と設定がそのまま読める',x==y and 'F♯m7(♭5)' in y[0],(x,y)); ok('残した曲と進行は書き換わらない',g.evaluate(K)==a)
+        g.click('#tabs [data-v=chords]'); ok('前の版の自分の進行も読める',g.locator('#progs .myprog .step').all_inner_texts()!=[] and [t.split('\n')[-1] for t in g.locator('#progs .myprog .step').all_inner_texts()]==['Em','D7','G'],g.locator('#progs .myprog .step').all_inner_texts()); ok('エラーなし(前の版)',not g.err,g.err)
+
 PARTS={'calc':calc,'hearing':hearing,'look360':lambda:looks(360),'look390':lambda:looks(390),'look1100':lambda:looks(1100),'operate':operate,'song':song,'notes':notes,'twoways':twoways,'ring':ring,'parts':parts,
  'settings':settings,'sound1':sound1,'sound2':sound2,'motion':motion,'wheel390':lambda:wheel(390,844),'wheel360':lambda:wheel(360,640),'rules':rules,
- 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'leading':leading,'noscroll':noscroll,'melody':melody,'versions':versions,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
+ 'colours':colours,'pads':pads,'progs':progs,'take':take,'card':card,'leading':leading,'roles':roles,'noscroll':noscroll,'melody':melody,'versions':versions,'score':score,'edit':edit,'before':before,'new360':lambda:newlooks(360,640),'new390':lambda:newlooks(390,844),'new1100':lambda:newlooks(1100,800),
 }
 def one(name):
     global br

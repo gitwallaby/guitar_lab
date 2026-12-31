@@ -1,4 +1,4 @@
-# guitar_lab(版 202612302006)
+# guitar_lab(版 202612312139)
 
 キー・スケール・コード進行を、指板の図と音で確かめるアプリ。タブは 指板・コード・曲 の3つ。
 
@@ -11,12 +11,13 @@
 - 導音(キーの主音の半音下の音。短調では半音上がる7度)は、指板の丸・スケールの音・コードの構成音・コードの札・通して鳴らすの札・読みどころ・五度圏で、桃色の縁が付く(丸の色は役割のまま)
 - 同じ弦で次の音が鳴るまで、音は約1小節伸びる。長さの付いた音はその長さ。質問文の返事に長さ・休符があれば取り込む(例 `5:3(8)` `r(4)`)
 - 同じ名前の曲は版の日時つきで持つ。同じ小節が重なったら新しい方を今の版にし、負けた方は直前の1つだけ残して(一覧には出さない)、それより古いものは消す。「直前の版に戻す」で曲ごと・小節ごとに入れ替えられる
+- コードの役割は2つを分けて持つ。キーから見た役割(トニック・サブドミナント・ドミナント。札は実線)と、ほかのコードや別のキーから見た役割(`Ⅴへのドミナント` `借用和音(同主調から)` など。札は点線)。札・五度圏・一覧の色・進行の言葉・使える音は、どれも Role の結果から出す。使える音は、いつもコードの根音から始まるスケール。試験は `roles`
 - 画面はアプリからは勝手にスクロールしない(指で動かしたときだけ)。鳴らしている所は光る・色が変わるで分かる。試験の `noscroll` で確かめる
 
 - 公開ページ: https://gitwallaby.github.io/guitar_lab/
 - Android アプリ: Actions の「APKを作る」→ Run workflow。固定の鍵(Secrets の GL_KEYSTORE_B64 / GL_KEYSTORE_PASSWORD)があると Releases に付く。パッケージ名 com.gitwallaby.guitarlab
 - 中身は index.html の1枚(外部の部品なし)。`/* ===== part:名前 ===== */` の見出しで部品に分けてある
-  - 画面を持たない: Theory(音)・Chord(コード1つ)・Harmony(キーの中での番号・働き・使える音)・Guitar(弦の高さ・弾く位置・押さえ方)・TabReader(譜面の読み取り)・KeyFinder(キー候補と理由)・Progressions(コード進行集)・ProgText(進行を番号やコード名の文字と行き来)・Versions(曲の版)・Melody(メロディーの役割と動き)・NoteCard(通して鳴らすときの札)・Motion(前のコードからの動き・進行の判定・聞こえ方)・ChordFinder(音からコードをさがす)・Song(1曲の分析・部分をつなぐ)・Score(小節の中身を直す)・Rhythm(長さの付いた小節の鳴らす順)・Played(弾いている音の度数)・Tension(コードに無い音の読み)・Points(読みどころ)・Store(端末内の gl_data_v1・gl_songs_v1・gl_progs_v1(自分の進行)。曲は最大200件。部分は name・from・to、取り込んだ日時 t を持ち(前の版は old:1、分けた件は cut:1、名前を付けていない曲は auto:1)、直した小節は edits・直した日時は at・足し引きした小節の並びは seq)・State
+  - 画面を持たない: Theory(音)・Chord(コード1つ)・Harmony(キーの中での番号と、役割・使える音を合わせた読み解き)・Role(コードの役割とその言葉・色。判定はここだけ)・ChordScale(コードごとの使える音・ぶつかりやすい音)・Guitar(弦の高さ・弾く位置・押さえ方)・TabReader(譜面の読み取り)・KeyFinder(キー候補と理由)・Progressions(コード進行集)・ProgText(進行を番号やコード名の文字と行き来)・Versions(曲の版)・Melody(メロディーの役割と動き)・NoteCard(通して鳴らすときの札)・Motion(前のコードからの動き・進行の判定・聞こえ方)・ChordFinder(音からコードをさがす)・Song(1曲の分析・部分をつなぐ)・Score(小節の中身を直す)・Rhythm(長さの付いた小節の鳴らす順)・Played(弾いている音の度数)・Tension(コードに無い音の読み)・Points(読みどころ)・Store(端末内の gl_data_v1・gl_songs_v1・gl_progs_v1(自分の進行)。曲は最大200件。部分は name・from・to、取り込んだ日時 t を持ち(前の版は old:1、分けた件は cut:1、名前を付けていない曲は auto:1)、直した小節は edits・直した日時は at・足し引きした小節の並びは seq)・State
   - 音: Sound(弦の音を計算で作る)・Player(順に鳴らす・一時停止・前後への移動)・Jam(鳴らしながら指板に出す)
   - 共通の道具: Theme・Ui・Btn(ボタンは全部ここで作る)・Seg・Tunings・Clip
   - 画面: Fretboard・Stage(上の指板・出し分け・吹き出し)・Transport(下の大きなボタンと速さ)・ScaleView・ChordView・SongView・Strip(直している小節の図)・EditView(小節の編集)・Circle(五度圏の図)・ChordCard(コードの札)・CircleDesk(上の欄の五度圏)・SettingsView・Nav
